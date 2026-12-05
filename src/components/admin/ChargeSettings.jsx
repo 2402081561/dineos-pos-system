@@ -23,7 +23,6 @@ export default function ChargeSettings({ config, onChange }) {
         </label>
         <label className="mt-3 block text-xs font-medium text-slate-500">{uiText("Rate (%)")}<input aria-label={uiText("{{v0}} rate (%)", { v0: label })} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm text-slate-900 disabled:bg-slate-50 disabled:text-slate-400" type="number" min="0" max="100" step="0.01" required disabled={!enabled} value={config[key]} onChange={(event) => onChange(key, event.target.value)} />
         </label>
-        <p className="mt-2 text-xs text-slate-500">{enabled ? uiText('{{v0}}% applies to new orders.', { v0: config[key] }) : uiText("Off · no charge on new orders.")}</p>
       </div>
     })}
   </div>

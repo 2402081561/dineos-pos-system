@@ -8,6 +8,7 @@ import { registerTableVisitMoveRoutes } from './tableVisitMoves.js'
 import { registerWalkInAssignmentRoutes } from './walkInAssignments.js'
 import { createDatabasePool, apiErrorHandler, logDatabaseError, boundedDatabaseRead } from './databaseConnection.js'
 import { validateKitchenName } from './kitchenName.js'
+import { validateMenuVoiceAliases } from './menuVoiceAliases.js'
 import { createHash } from 'node:crypto'
 import { readCashierSnapshot } from './cashierSnapshotReads.js'
 import { prepareNewTableVisit } from './newTableVisit.js'
@@ -172,6 +173,7 @@ function menuItemInput(input) {
   return {
     name,
     kitchenName: validateKitchenName(input?.kitchenName),
+    voiceAliases: validateMenuVoiceAliases(input?.voiceAliases),
     categoryId,
     description: String(input?.description ?? '').trim().slice(0, 2000),
     price,
@@ -933,6 +935,7 @@ app.get('/api/v1/cashier/order-setup', requireAuthenticatedUser, requireRole('ad
         WHERE restaurant_tables.is_enabled = true ORDER BY restaurant_tables.table_number`),
       pool.query(`SELECT menu_items.id, menu_items.name, menu_items.price,
         menu_items.image_url AS "imageUrl", menu_items.option_groups AS "optionGroups", menu_items.is_available AS "isAvailable",
+        to_jsonb(menu_items)->'voice_aliases' AS "voiceAliases",
         categories.name AS "categoryName"
         FROM menu_items LEFT JOIN categories ON categories.id = menu_items.category_id
         WHERE categories.id IS NULL OR categories.is_enabled = true
@@ -1367,6 +1370,7 @@ app.get('/api/v1/admin/menu-items', requireAuthenticatedUser, requireRole('admin
   try {
     const { rows } = await pool.query(`
       SELECT menu_items.id, menu_items.name, to_jsonb(menu_items)->>'kitchen_name' AS "kitchenName", menu_items.description, menu_items.price, menu_items.ingredients,
+        to_jsonb(menu_items)->'voice_aliases' AS "voiceAliases",
         menu_items.allergy_information AS "allergyInformation",
         menu_items.image_url AS "imageUrl", menu_items.option_groups AS "optionGroups", menu_items.is_available AS "isAvailable",
         menu_items.is_popular AS "isPopular", menu_items.category_id AS "categoryId",
@@ -1386,9 +1390,13 @@ app.post('/api/v1/admin/menu-items', requireAuthenticatedUser, requireRole('admi
       const category = await pool.query('SELECT 1 FROM categories WHERE id = $1', [input.categoryId])
       if (!category.rowCount) return response.status(400).json({ error: 'Choose an existing category.' })
     }
-    const { rows } = await pool.query('INSERT INTO menu_items (category_id, name, description, price, image_url, ingredients, allergy_information, is_available, is_popular, option_groups, kitchen_name) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10::jsonb, COALESCE($11, \'\')) RETURNING id, name, kitchen_name AS "kitchenName", description, price, image_url AS "imageUrl", ingredients, allergy_information AS "allergyInformation", is_available AS "isAvailable", is_popular AS "isPopular", category_id AS "categoryId", option_groups AS "optionGroups"', [input.categoryId, input.name, input.description, input.price, input.imageUrl, JSON.stringify(input.ingredients), JSON.stringify(input.allergyInformation), input.isAvailable, input.isPopular, JSON.stringify(input.optionGroups), input.kitchenName])
+    const aliasWrite = input.voiceAliases !== undefined
+    const { rows } = await pool.query(`INSERT INTO menu_items (category_id, name, description, price, image_url, ingredients, allergy_information, is_available, is_popular, option_groups, kitchen_name${aliasWrite ? ', voice_aliases' : ''}) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9, $10::jsonb, COALESCE($11, '')${aliasWrite ? ', $12::jsonb' : ''}) RETURNING id, name, kitchen_name AS "kitchenName", description, price, image_url AS "imageUrl", ingredients, allergy_information AS "allergyInformation", is_available AS "isAvailable", is_popular AS "isPopular", category_id AS "categoryId", option_groups AS "optionGroups", to_jsonb(menu_items)->'voice_aliases' AS "voiceAliases"`, [input.categoryId, input.name, input.description, input.price, input.imageUrl, JSON.stringify(input.ingredients), JSON.stringify(input.allergyInformation), input.isAvailable, input.isPopular, JSON.stringify(input.optionGroups), input.kitchenName, ...(aliasWrite ? [JSON.stringify(input.voiceAliases)] : [])])
     return response.status(201).json({ item: rows[0] })
-  } catch (error) { return next(error) }
+  } catch (error) {
+    if (input.voiceAliases !== undefined && error.code === '42703' && /voice_aliases/.test(error.message)) return response.status(503).json({ error: 'Voice alias storage has not been installed yet.' })
+    return next(error)
+  }
 })
 
 app.patch('/api/v1/admin/menu-items/:itemId', requireAuthenticatedUser, requireRole('admin'), async (request, response, next) => {
@@ -1399,10 +1407,14 @@ app.patch('/api/v1/admin/menu-items/:itemId', requireAuthenticatedUser, requireR
       const category = await pool.query('SELECT 1 FROM categories WHERE id = $1', [input.categoryId])
       if (!category.rowCount) return response.status(400).json({ error: 'Choose an existing category.' })
     }
-    const { rows } = await pool.query('UPDATE menu_items SET category_id = $1, name = $2, description = $3, price = $4, image_url = $5, ingredients = $6::jsonb, allergy_information = $7::jsonb, is_available = $8, is_popular = $9, option_groups = $11::jsonb, kitchen_name = COALESCE($12, kitchen_name), updated_at = now() WHERE id = $10 RETURNING id, name, kitchen_name AS "kitchenName", description, price, image_url AS "imageUrl", ingredients, allergy_information AS "allergyInformation", is_available AS "isAvailable", is_popular AS "isPopular", category_id AS "categoryId", option_groups AS "optionGroups"', [input.categoryId, input.name, input.description, input.price, input.imageUrl, JSON.stringify(input.ingredients), JSON.stringify(input.allergyInformation), input.isAvailable, input.isPopular, String(request.params.itemId ?? ''), JSON.stringify(input.optionGroups), input.kitchenName])
+    const aliasWrite = input.voiceAliases !== undefined
+    const { rows } = await pool.query(`UPDATE menu_items SET category_id = $1, name = $2, description = $3, price = $4, image_url = $5, ingredients = $6::jsonb, allergy_information = $7::jsonb, is_available = $8, is_popular = $9, option_groups = $11::jsonb, kitchen_name = COALESCE($12, kitchen_name)${aliasWrite ? ', voice_aliases = $13::jsonb' : ''}, updated_at = now() WHERE id = $10 RETURNING id, name, kitchen_name AS "kitchenName", description, price, image_url AS "imageUrl", ingredients, allergy_information AS "allergyInformation", is_available AS "isAvailable", is_popular AS "isPopular", category_id AS "categoryId", option_groups AS "optionGroups", to_jsonb(menu_items)->'voice_aliases' AS "voiceAliases"`, [input.categoryId, input.name, input.description, input.price, input.imageUrl, JSON.stringify(input.ingredients), JSON.stringify(input.allergyInformation), input.isAvailable, input.isPopular, String(request.params.itemId ?? ''), JSON.stringify(input.optionGroups), input.kitchenName, ...(aliasWrite ? [JSON.stringify(input.voiceAliases)] : [])])
     if (!rows[0]) return response.status(404).json({ error: 'This menu item no longer exists.' })
     return response.status(200).json({ item: rows[0] })
-  } catch (error) { return next(error) }
+  } catch (error) {
+    if (input.voiceAliases !== undefined && error.code === '42703' && /voice_aliases/.test(error.message)) return response.status(503).json({ error: 'Voice alias storage has not been installed yet.' })
+    return next(error)
+  }
 })
 
 app.patch('/api/v1/admin/menu-items/:itemId/availability', requireAuthenticatedUser, requireRole('admin', 'cashier', 'kitchen'), async (request, response, next) => {

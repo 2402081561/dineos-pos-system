@@ -28,7 +28,7 @@ function MenuContent({ session }) {
 
   return <div ref={root}>
     <div className="customer-mobile-menu lg:hidden">
-      <div className="mb-2 px-1"><h1 className="text-2xl font-extrabold tracking-tight">{t('Menu')}</h1><p className="mt-1 text-xs leading-5 text-slate-500">{t(session?.isTakeawayQr?'This QR code accepts take-away items only.':'Choose dine in or take away for each item in your cart.')}</p></div>
+      <div className="mb-2 px-1"><h1 className="text-2xl font-extrabold tracking-tight">{t('Menu')}</h1>{session?.isTakeawayQr && <p className="mt-1 text-xs leading-5 text-slate-500">{t('This QR code accepts take-away items only.')}</p>}</div>
       <div className="customer-mobile-menu-search">
         <label className="flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3" htmlFor="mobile-menu-search">
           <svg aria-hidden="true" className="h-5 w-5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="1.8" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg>
@@ -39,7 +39,7 @@ function MenuContent({ session }) {
     </div>
     <div className="hidden space-y-7 sm:space-y-9 lg:block">
       <SectionHeading eyebrow={session?.isTakeawayQr?t('Take-away ordering'):t('Table {{number}}', { number: session.tableNumber })} title={t('Menu')}/>
-      <p className="text-sm text-slate-500">{t(session?.isTakeawayQr?'This QR code accepts take-away items only.':'Choose dine in or take away for each item in your cart.')}</p>
+      {session?.isTakeawayQr && <p className="text-sm text-slate-500">{t('This QR code accepts take-away items only.')}</p>}
       <section className="surface-card p-3 sm:p-4">
         <label className="relative block" htmlFor="menu-search"><span aria-hidden="true" className="absolute left-3.5 top-3 text-lg text-slate-400 sm:left-4 sm:top-3.5">⌕</span><input className="w-full rounded-2xl border border-slate-100 bg-slate-50 py-3 pl-10 pr-3 text-sm font-medium shadow-inner shadow-slate-100/50 sm:py-3.5 sm:pl-11 sm:pr-4" id="menu-search" onChange={(event) => setSearchTerm(event.target.value)} placeholder={t('Search dishes, drinks and more')} type="search" value={searchTerm}/></label>
         <div aria-label={t('Menu categories')} className="mt-3 -mx-3 flex snap-x snap-mandatory gap-2 overflow-x-auto px-3 pb-1 scroll-smooth sm:mt-4 sm:-mx-0 sm:px-0" role="tablist">{filters.map((category) => <button aria-selected={activeCategory === category.id} className={`snap-start whitespace-nowrap rounded-full px-3.5 py-2 text-xs font-semibold transition duration-200 focus:outline-none focus:ring-4 focus:ring-orange-100 sm:px-4 sm:py-2.5 sm:text-sm ${activeCategory === category.id ? 'scale-[1.03] bg-orange-600 text-white shadow-lg shadow-orange-600/20' : 'bg-slate-50 text-slate-600 ring-1 ring-slate-200 hover:bg-orange-50 hover:text-orange-700'}`} key={category.id} onClick={() => setActiveCategory(category.id)} role="tab" type="button">{category.icon ? `${category.icon} ` : ''}{category.name}</button>)}</div>

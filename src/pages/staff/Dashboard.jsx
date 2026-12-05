@@ -51,7 +51,6 @@ function Dashboard() {
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">{uiText("Live service queue")}</h2>
-            <p className="mt-1 text-sm text-slate-500">{uiText("The newest requests appear here automatically.")}</p>
           </div>
           {!isLoading && requests.length > 6 && <Link className="text-sm font-bold text-orange-600 hover:text-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2" to="/staff/requests">{uiText("See all")}</Link>}
         </div>

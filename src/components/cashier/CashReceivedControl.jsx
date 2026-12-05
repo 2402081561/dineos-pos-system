@@ -27,7 +27,7 @@ function CashReceivedControl({ disabled, onChange, payment, total, value }) {
       </div>
       <Button className="mt-2 w-full" disabled={disabled || total === null} onClick={() => onChange(total.toFixed(2))} variant="outline">{uiText("Exact amount")}</Button>
       <div aria-live="polite" className={`mt-3 rounded-xl p-3 text-center ${payment.error ? 'bg-white text-slate-600' : 'bg-emerald-100 text-emerald-800'}`} id="cash-change">
-        {!value.trim() ? <p className="text-sm">{uiText("Enter the customer's cash amount to calculate change.")}</p> : payment.error ? <p className="text-sm font-semibold">{uiText(payment.error)}</p> : <p className="text-xl font-extrabold">{uiText("Change:")}{' '}{formatCurrency(payment.change)}</p>}
+        {!value.trim() ? <p className="text-sm" aria-hidden="true">—</p> : payment.error ? <p className="text-sm font-semibold">{uiText(payment.error)}</p> : <p className="text-xl font-extrabold">{uiText("Change:")}{' '}{formatCurrency(payment.change)}</p>}
       </div>
     </div>
   )

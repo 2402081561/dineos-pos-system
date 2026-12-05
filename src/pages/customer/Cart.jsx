@@ -118,7 +118,7 @@ function Cart() {
     }
   }
 
-  if (cartItems.length === 0) return <div className="mx-auto max-w-4xl space-y-6"><SectionHeading eyebrow={tableLabel} title={t("Your order")} /><div className="space-y-5"><StatePanel description={t("Discover something delicious and add it to your order.")} title={t("Your cart is empty")} /><div className="text-center"><Link to="/menu"><Button>{t("Browse menu")}</Button></Link></div></div></div>
+  if (cartItems.length === 0) return <div className="mx-auto max-w-4xl space-y-6"><SectionHeading eyebrow={tableLabel} title={t("Your order")} /><div className="space-y-5"><StatePanel title={t("Your cart is empty")} /><div className="text-center"><Link to="/menu"><Button>{t("Browse menu")}</Button></Link></div></div></div>
 
   const submitLabel = isSubmitting ? t('Placing order...') : isCartLocked ? t('Retry previous order') : isMenuLoading ? t('Checking menu...') : t('Place order')
   const submitDisabled = isSubmitting || !session || (!isCartLocked && isCheckoutBlocked)
@@ -139,9 +139,8 @@ function Cart() {
       </section>
       <aside className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5 lg:sticky lg:top-24">
         <h2 className="font-bold text-slate-900">{t('Order summary')}</h2>
-        <p className="mt-1 text-xs leading-5 text-slate-500">{t(session?.isTakeawayQr?'This QR code accepts take-away items only.':'Dining options are set separately for each item.')}</p>
+        {session?.isTakeawayQr && <p className="mt-1 text-xs leading-5 text-slate-500">{t('This QR code accepts take-away items only.')}</p>}
         <label className="mt-4 block text-sm font-semibold text-slate-800" htmlFor="customer-nickname">{t(session?.isTakeawayQr?'Name / phone suffix / car plate':'Name')} {!session?.isTakeawayQr && <span className="font-normal text-slate-400">{t('(optional)')}</span>}<input className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-orange-400" disabled={isSubmitting || isCartLocked} id="customer-nickname" maxLength={session?.isTakeawayQr?40:80} onChange={(event) => setCustomerNickname(event.target.value)} placeholder={t(session?.isTakeawayQr?'e.g. 阿明 / 8821 / JJS1234':'e.g. Jason')} value={customerNickname} /></label>
-        {!session?.isTakeawayQr && <p className="mt-1 text-xs leading-5 text-slate-400">{t('Leave blank to order as Guest.')}</p>}
         <dl className="mt-5 space-y-3 border-t border-slate-100 pt-4 text-sm">
           <div className="flex justify-between gap-3 text-slate-600"><dt>{t('Subtotal')}</dt><dd className="font-semibold tabular-nums text-slate-800">{pricesAvailable ? formatCurrency(subtotal) : '—'}</dd></div>
           {Number(config?.serviceChargeRate) > 0 && <div className="flex justify-between gap-3 text-slate-600"><dt>{t('Service charge')} ({config.serviceChargeRate}%)</dt><dd className="font-semibold tabular-nums text-slate-800">{pricesAvailable ? formatCurrency(serviceCharge) : '—'}</dd></div>}
@@ -151,7 +150,7 @@ function Cart() {
         {(orderingBlocked || priceError) && <p role="status" className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{t(priceError || settings.orderingMessage || settingsError || 'Checking ordering availability...')}</p>}
         {submitError && <p aria-live="polite" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-medium text-red-700">{t(submitError)}</p>}
         <Button className="mt-5 hidden w-full lg:inline-flex" disabled={submitDisabled} onClick={handlePlaceOrder}>{submitLabel}</Button>
-        <p className="mt-3 text-xs leading-5 text-slate-500">{isSubmitting ? t('Please wait while we send your order.') : isCheckoutBlocked ? t('Resolve item availability before placing your order.') : t('Your order will be sent directly to the kitchen.')}</p>
+        {isCheckoutBlocked && !isSubmitting && <p className="mt-3 text-xs leading-5 text-slate-500">{t('Resolve item availability before placing your order.')}</p>}
       </aside>
     </div>
     <CartCheckoutBar total={pricesAvailable && !settingsLoading && !settingsError && !priceError ? grandTotal : null} label={submitLabel} disabled={submitDisabled} onSubmit={handlePlaceOrder} />

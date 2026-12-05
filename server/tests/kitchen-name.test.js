@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { validateKitchenName } from '../src/kitchenName.js'
+import { validateMenuVoiceAliases } from '../src/menuVoiceAliases.js'
 import { readFile } from 'node:fs/promises'
 import { validateOptionGroups } from '../src/posRules.js'
 
@@ -16,7 +17,7 @@ test('kitchen name rejects hidden controls, multiline values, non-text and overl
 })
 
 const source = await readFile(new URL('../src/index.js', import.meta.url), 'utf8')
-const menuInput = new Function('validateKitchenName', 'money', 'optionalImageUrl', 'textList', 'validateOptionGroups', `${source.slice(source.indexOf('function menuItemInput('), source.indexOf('function orderCartItems('))}; return menuItemInput`)(validateKitchenName, Number, (value) => value, (value) => value ?? [], validateOptionGroups)
+const menuInput = new Function('validateKitchenName', 'validateMenuVoiceAliases', 'money', 'optionalImageUrl', 'textList', 'validateOptionGroups', `${source.slice(source.indexOf('function menuItemInput('), source.indexOf('function orderCartItems('))}; return menuItemInput`)(validateKitchenName, validateMenuVoiceAliases, Number, (value) => value, (value) => value ?? [], validateOptionGroups)
 function routes(query) {
   const handlers = new Map()
   const guards = []
@@ -54,4 +55,23 @@ test('only internal kitchen/menu APIs select the alias; customer and receipt sna
   assert.match(kitchen, /'kitchenName', to_jsonb\(menu_items\)->>'kitchen_name'/)
   const publicOrders = source.slice(source.indexOf("app.get('/api/v1/public/orders"), source.indexOf("app.get('/api/v1/kitchen/orders',"))
   assert.doesNotMatch(publicOrders, /kitchenName|kitchen_name/)
+})
+
+test('admin menu writes validate voice aliases and allow explicit removal without rewriting the kitchen name', async () => {
+  const calls = []
+  const handlers = routes(async (sql, params) => { calls.push({ sql, params }); return { rows: [{ name: params[1] }] } })
+  const created = response()
+  await handlers.get('post /api/v1/admin/menu-items')({ body: { ...item, voiceAliases: ['粤式粿条', 'Cantonese Kueh Teow'] } }, created, (error) => { throw error })
+  assert.equal(created.statusCode, 201)
+  assert.match(calls[0].sql, /voice_aliases\) VALUES/)
+  assert.deepEqual(JSON.parse(calls[0].params[11]), ['粤式粿条', 'Cantonese Kueh Teow'])
+  const updated = response()
+  await handlers.get('patch /api/v1/admin/menu-items/:itemId')({ params: { itemId: 'dish' }, body: { ...item, voiceAliases: [] } }, updated, (error) => { throw error })
+  assert.match(calls[1].sql, /voice_aliases = \$13::jsonb/)
+  assert.equal(calls[1].params[11], null)
+  assert.equal(calls[1].params[12], '[]')
+  const duplicate = response()
+  await handlers.get('post /api/v1/admin/menu-items')({ body: { ...item, voiceAliases: ['Kolo Mee', 'kolo-mee'] } }, duplicate, (error) => { throw error })
+  assert.equal(duplicate.statusCode, 400)
+  assert.equal(calls.length, 2)
 })

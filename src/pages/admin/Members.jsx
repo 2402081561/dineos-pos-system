@@ -101,7 +101,6 @@ function Members() {
         {filteredMembers.length === 0 ? (
           <div className="p-8">
             <StatePanel
-              description={uiText("New customer memberships will appear here.")}
               title={uiText("No members found")}
             />
           </div>

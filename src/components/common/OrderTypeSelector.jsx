@@ -2,9 +2,7 @@ import { useId } from 'react'
 import useCustomerLanguage from '../../hooks/useCustomerLanguage'
 import OrderTypeIcon from './OrderTypeIcon'
 
-export default function OrderTypeSelector({ value, onChange, disabled = false, compact = false, dense = false }) {
-  const { t: uiText } = useCustomerLanguage()
-
+export default function OrderTypeSelector({ value, onChange, disabled = false, dense = false }) {
   const { t } = useCustomerLanguage()
   const name = useId()
   return <fieldset className={dense ? 'mt-2 min-w-0' : 'mt-4 min-w-0'} disabled={disabled}>
@@ -14,6 +12,5 @@ export default function OrderTypeSelector({ value, onChange, disabled = false, c
         <input type="radio" className="h-4 w-4 accent-orange-600" name={name} value={type} checked={value === type} onChange={() => onChange(type)} /><OrderTypeIcon orderType={type}/>{t(label)}
       </label>)}
     </div>
-    {!compact && <p className="mt-2 text-xs leading-5 text-slate-500">{t(value === 'take_away' ? uiText("This item will be packed for take away.") : uiText("Served at your table."))}</p>}
   </fieldset>
 }

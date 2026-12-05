@@ -86,7 +86,7 @@ function JoinSession() {
     <div className="bg-gradient-to-br from-orange-50 via-white to-white p-6 text-center sm:p-8">
       <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-orange-600 text-3xl text-white">⌁</div>
       <h1 className="mt-6 text-3xl font-extrabold tracking-tight">{mode === 'register' ? t('Join Membership') : mode === 'login' ? t('Member Login') : mode === 'success' ? t('Membership Created') : t('Ready to order?')}</h1>
-      {mode !== 'welcome' && <p className="mt-3 text-sm leading-6 text-slate-500">{t('You are joining Table {{number}}.', { number: tableNumber || '—' })}</p>}
+      {mode !== 'welcome' && <p className="mt-3 text-sm leading-6 text-slate-500">{t('Table {{number}}', { number: tableNumber || '—' })}</p>}
       {mode === 'welcome' && <div className="mt-7 rounded-3xl border border-orange-100 bg-white p-5"><p className="text-xs font-bold text-orange-700">{t('Your table')}</p><p className="mt-2 text-5xl font-extrabold text-orange-600">{tableNumber || '—'}</p></div>}
     </div>
     <div className="p-6 sm:p-8">
@@ -96,12 +96,11 @@ function JoinSession() {
         {membership.programEnabled && <><Button className="w-full py-3.5" disabled={isJoining || !membership.enabled} onClick={() => changeMode('login')} variant="outline">{t('Member Login')}</Button>
         <button className="min-h-11 w-full rounded-xl px-4 py-2.5 text-sm font-bold text-orange-700 hover:bg-orange-50 disabled:cursor-not-allowed disabled:opacity-50" disabled={isJoining || !membership.enabled} onClick={() => changeMode('register')} type="button">{t('Create Membership')}</button>
         {!membership.enabled && <p role="status" className="rounded-xl bg-slate-50 p-3 text-center text-xs leading-5 text-slate-600">{t(membership.isLoading ? 'Checking membership availability...' : 'Member email login is not available yet. You can still order as Guest.')}</p>}
-        <p className="pt-2 text-center text-xs leading-5 text-slate-400">{t('Membership is optional. Guest ordering works without an account.')}</p></>}
+</>}
       </div>}
       {['login', 'register'].includes(mode) && (membership.enabled ? <MemberEmailAuth key={`${mode}-${tableNumber}`} purpose={mode} testMode={membership.testMode} getTableSession={sharedTableSession} onSuccess={completed} onBack={() => changeMode('welcome')} /> : <div><p role="status" className="rounded-xl bg-slate-50 p-3 text-sm">{t('Member email login is not available yet. You can still order as Guest.')}</p><Button className="mt-3 w-full" onClick={() => changeMode('welcome')} variant="outline">{t('← Back')}</Button></div>)}
       {mode === 'success' && registeredMember && <div className="text-center">
-        {['queued', 'accepted'].includes(welcomeEmailStatus) && <p role="status" className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('Your welcome email is being processed. You can start ordering now.')}</p>}
-        {welcomeEmailStatus === 'unavailable' && <p role="status" className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('Your membership is active. The welcome email is temporarily unavailable.')}</p>}
+        {welcomeEmailStatus === 'unavailable' && <p role="status" className="mb-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-600">{t('Welcome email unavailable.')}</p>}
         <div className="rounded-3xl border border-emerald-100 bg-emerald-50 p-5"><p className="text-3xl">✓</p><p className="mt-2 font-bold text-emerald-900">{t('Welcome, {{name}}', { name: registeredMember.name })}</p><p className="mt-4 text-xs font-bold text-emerald-700">{t('Your Member ID')}</p><p className="mt-1 text-2xl font-extrabold text-emerald-900">{registeredMember.memberId}</p><p className="mt-3 break-all text-sm text-emerald-800">{registeredMember.email}</p><p className="mt-3 text-xs leading-5 text-emerald-800">{t('Next time, sign in with your email and verification code.')}</p></div>
         <Button className="mt-6 w-full py-3.5" onClick={() => navigate('/menu', { replace: true })}>{t('Start Ordering')}</Button>
       </div>}

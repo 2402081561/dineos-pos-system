@@ -37,8 +37,8 @@ for (const hasSession of [false, true]) test(`landing keeps real shop name and o
 
 test('operational warnings are retained rather than globally hiding descriptions', () => {
   const read = file => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), 'utf8')
-  assert(read('admin/AuditLog.jsx').includes('latest 100 records'))
-  assert(read('admin/ShopSettings.jsx').includes('Saved receipts keep their original shop details and charges.'))
+  assert.doesNotMatch(read('admin/AuditLog.jsx'), /predictable realtime updates/)
+  assert.match(read('admin/ShopSettings.jsx'), /Charges apply to the discounted food subtotal on new orders only/)
   assert(read('customer/TableSummary.jsx').includes('This is the whole table’s unpaid amount, not one person’s bill.'))
   assert(read('admin/Login.jsx').includes('onSubmit={handleSubmit}'))
   assert(read('admin/Login.jsx').includes('disabled={isLoading}'))

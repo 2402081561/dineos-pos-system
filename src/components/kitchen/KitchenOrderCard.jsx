@@ -36,7 +36,7 @@ export default function KitchenOrderCard({ order, isNewOrder, isUpdating, now, o
       <div className="mt-3 flex flex-wrap items-center gap-2"><OrderTypeBadge orderType={order.orderType} />{isWaitingLong && <span className="rounded-lg bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">{uiText('Waiting')} {waitingMinutes}m</span>}</div>
     </header>
     <div className="space-y-3 px-4 py-4 sm:px-5">
-      {(order.orderType === 'take_away' || order.orderType === 'mixed') && <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm font-bold text-violet-900">{uiText(order.orderType === 'mixed' ? 'MIXED ORDER · Only pack items marked Take away; serve Dine in items at the table' : 'TAKE AWAY · Pack every item in this order')}</p>}
+      {(order.orderType === 'take_away' || order.orderType === 'mixed') && <p className="rounded-lg border border-violet-200 bg-violet-50 p-3 text-sm font-bold text-violet-900">{uiText(order.orderType === 'mixed' ? 'Mixed order · Pack only items marked Take away' : 'Take away · Pack all items')}</p>}
       {order.isAddition && <p className="rounded-lg bg-orange-50 p-3 text-sm font-bold text-orange-800">{uiText('Additional order · prepare these items only')}</p>}
       {order.revisionNote && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm font-bold text-amber-900">{uiText('⚠ Order changed:')} {order.revisionNote}</p>}
       {Array.isArray(order.items) && order.items.length > 0 ? <div className="divide-y divide-slate-100">{order.items.map((item, index) => {

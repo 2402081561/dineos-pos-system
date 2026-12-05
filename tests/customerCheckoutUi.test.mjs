@@ -53,7 +53,7 @@ test('tracking keeps received, partial payment, paid-but-uncollected and cancell
   try {
     let view=runtime.render(h.Tracking)
     assert.equal(text(findElement(view,node=>node.type==='h1')),'Order received')
-    assert.match(text(view),/Order received does not mean paid/)
+    assert.match(text(view),/Please pay at the counter/)
     assert.match(text(view),/Unpaid/)
     h.fixture.order={...h.fixture.order,paidAmount:9,paymentStatus:'partial'}
     view=runtime.render(h.Tracking);assert.match(text(view),/Partially paid/)
@@ -61,7 +61,7 @@ test('tracking keeps received, partial payment, paid-but-uncollected and cancell
     view=runtime.render(h.Tracking)
     assert.doesNotMatch(text(findElement(view,node=>node.type==='h1')),/Payment Completed/)
     assert.match(text(view),/Please collect your take-away order/)
-    assert.doesNotMatch(text(view),/Order received does not mean paid/)
+    assert.doesNotMatch(text(view),/Please pay at the counter/)
     h.fixture.requireHandoff=false
     view=runtime.render(h.Tracking)
     const progress=findElement(view,node=>node.props?.['aria-label']==='Order progress')

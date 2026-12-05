@@ -275,7 +275,7 @@ function CashierDashboard() {
   if (!selectedTableNumber || (!selectedTable && !paymentSuccess)) {
     return (
       <div className="space-y-4">
-        <header className="flex items-center justify-between gap-3"><h1 className="text-lg font-bold text-slate-900">{uiText("Cashier")}</h1><span className="inline-flex items-center gap-2 text-xs text-slate-500"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{uiText("Updates automatically")}</span></header>
+        <header className="flex items-center justify-between gap-3"><h1 className="text-lg font-bold text-slate-900">{uiText("Cashier")}</h1></header>
         <CashierOverview
           assignmentActorId={user?.id}
           refreshPayments={refreshPayments}
@@ -352,7 +352,7 @@ function CashierDashboard() {
         <section className="space-y-5">
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-bold">{uiText("Unpaid items")}</h2><div className="flex gap-1 rounded-lg bg-slate-100 p-1" role="group" aria-label={uiText("Payment scope")}>{[[false, 'Whole table'], [true, 'Split bill']].map(([split, label]) => <button key={label} type="button" disabled={paymentLocked} aria-pressed={splitPayment === split} onClick={() => { setSplitPayment(split); setQuantities({}) }} className={`rounded-md px-3 py-2 text-sm font-semibold ${splitPayment === split ? 'bg-white text-orange-700 shadow-sm' : 'text-slate-600'}`}>{uiText(label)}</button>)}</div></div>
-            {splitPayment && <><p className="text-sm text-slate-500">{uiText("Choose quantities to pay now. Remaining items stay unpaid.")}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={paymentLocked} onClick={() => setQuantities(allUnpaidQuantities(selectedTable.orders))}>{uiText("Select all")}</Button><Button variant="outline" disabled={paymentLocked} onClick={() => setQuantities({})}>{uiText("Clear selection")}</Button></div></>}
+            {splitPayment && <><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={paymentLocked} onClick={() => setQuantities(allUnpaidQuantities(selectedTable.orders))}>{uiText("Select all")}</Button><Button variant="outline" disabled={paymentLocked} onClick={() => setQuantities({})}>{uiText("Clear selection")}</Button></div></>}
             {selectedTable.orders.flatMap((order) => order.items.map((item) => ({ ...item, orderNumber: order.orderNumber }))).filter((item) => item.quantity > (item.paidQuantity ?? 0)).map((item) => <div key={item.id} className="flex items-center justify-between gap-3 border-t border-slate-100 py-3"><span className="min-w-0"><strong className="block text-sm">{item.quantity - (item.paidQuantity ?? 0)}× {item.name}</strong><OptionSummary item={item} />{item.notes && <span className="block text-xs text-slate-500">{item.notes}</span>}<span className="mt-1 block text-xs text-slate-500">{item.orderNumber} · {formatCurrency(item.price)}{' '}{uiText("each")}</span></span>{splitPayment ? <input aria-label={uiText("Pay quantity: {{v0}}", { v0: item.name })} className="w-20 rounded-lg border p-2" type="number" min="0" max={item.quantity - (item.paidQuantity ?? 0)} step="1" disabled={paymentLocked} value={quantities[item.id] ?? 0} onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: Number(event.target.value) }))} /> : <strong className="whitespace-nowrap text-sm">{formatCurrency(Number(item.price) * (item.quantity - (item.paidQuantity ?? 0)))}</strong>}</div>)}
           </div>
           <details className="space-y-3"><summary className="cursor-pointer rounded-xl border bg-white p-4 font-bold">{uiText("All remaining table items / charge breakdown")}</summary>
@@ -408,7 +408,6 @@ function CashierDashboard() {
           <section className="rounded-xl border border-slate-200 bg-white p-5">
             <p className="text-sm font-semibold text-slate-500">{uiText("Amount to collect")}</p>
             <p className="mt-1 text-4xl font-extrabold tracking-tight text-orange-600">{formatCurrency(previewGrandTotal ?? 0)}</p>
-            {splitPayment && selections.length === 0 && <p className="mt-2 text-sm text-slate-500">{uiText('Select the dishes this diner is paying for.')}</p>}
             <details className="mt-4 border-y border-slate-100 py-3"><summary className="cursor-pointer text-sm font-semibold">{uiText("Discount")}{' '}{discountPreview.value?.amount > 0 && <span className="text-orange-600">−{formatCurrency(discountPreview.value.amount)}</span>}</summary><DiscountControl disabled={paymentLocked} discount={discount} error={discountPreview.error} onChange={setDiscount} preview={discountPreview.value} /></details>
             {discountPreview.error && <p role="alert" className="mt-2 text-sm text-red-700">{uiText(discountPreview.error)}</p>}
             <div className="mt-6">
@@ -424,7 +423,6 @@ function CashierDashboard() {
             {paymentMethod === 'Cash' && <CashReceivedControl disabled={paymentLocked} onChange={setCashReceived} payment={cashPayment} total={previewGrandTotal} value={cashReceived} />}
             {paymentError && <p className="mt-5 rounded-xl border border-red-100 bg-red-50 p-3 text-sm font-medium text-red-700">{uiText(paymentError)}</p>}
             <Button className="mt-6 w-full py-3" disabled={Boolean(error) || paymentLocked || Boolean(discountPreview.error) || previewGrandTotal === null || (paymentMethod === 'Cash' && Boolean(cashPayment.error))} onClick={confirmPayment}>{uiText("Complete payment")}</Button>
-            <p className="mt-3 text-center text-xs leading-5 text-slate-400">{uiText("Only the selected quantities are paid. This does not mark food as served or collected.")}</p>
           </section>
         </aside>
       </div>

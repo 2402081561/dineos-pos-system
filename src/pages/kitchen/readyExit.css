@@ -1,0 +1,12 @@
+@media (prefers-reduced-motion: no-preference) {
+  .kitchen-ready-exit {
+    animation: kitchen-ticket-pop 330ms cubic-bezier(.22, .61, .36, 1) both;
+    pointer-events: none;
+    transform-origin: center;
+  }
+}
+
+@keyframes kitchen-ticket-pop {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translate(12px, -16px) scale(.96); }
+}

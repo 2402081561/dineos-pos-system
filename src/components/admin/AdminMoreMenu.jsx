@@ -11,6 +11,12 @@ export default function AdminMoreMenu({ items, onClose, id }) {
   const closing = useRef(false)
   const [isClosing, setClosing] = useState(false)
   const titleId = useId()
+  const sections = items.reduce((groups, item) => {
+    const last = groups.at(-1)
+    if (last && last.group === item.group) last.items.push(item)
+    else groups.push({ group: item.group, items: [item] })
+    return groups
+  }, [])
   const close = useCallback(() => {
     if (closing.current) return
     closing.current = true
@@ -60,7 +66,14 @@ export default function AdminMoreMenu({ items, onClose, id }) {
         <h2 id={titleId} className="text-lg font-bold text-slate-900">{language === 'zh' ? '更多功能' : 'More'}</h2>
         <button type="button" onClick={close} aria-label={t('Close')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-2xl text-slate-600 hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-orange-500">×</button>
       </header>
-      <div className="grid min-h-0 grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-4">{items.map(item => <NavLink key={item.to} to={item.to} onClick={onClose} className={({ isActive }) => `flex min-h-12 min-w-0 items-center break-words rounded-xl border p-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-orange-500 ${isActive ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-slate-100 bg-slate-50 text-slate-700 hover:bg-orange-50'}`}>{t(item.label)}</NavLink>)}</div>
+      <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4">
+        {sections.map(({ group, items: links }) => <div key={links[0].to}>
+          {group && <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">{t(group)}</h3>}
+          <div className="grid grid-cols-2 gap-2">
+            {links.map(item => <NavLink key={item.to} to={item.to} onClick={onClose} className={({ isActive }) => `flex min-h-12 min-w-0 items-center break-words rounded-xl border p-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-orange-500 ${isActive ? 'border-orange-200 bg-orange-50 text-orange-800' : 'border-slate-100 bg-slate-50 text-slate-700 hover:bg-orange-50'}`}>{t(item.label)}</NavLink>)}
+          </div>
+        </div>)}
+      </div>
     </section>
   </div>, document.body)
 }

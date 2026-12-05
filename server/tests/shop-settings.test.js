@@ -28,6 +28,8 @@ function fixture({ name = 'DineOS', failDatabase = false, failAudit = false } = 
   const audits = []
   const queries = []
   let storedName = name
+  let storedConfig = {}
+  let revision = 0
   registerShopSettingsRoutes({
     get(path, ...handlers) { routes.set(`GET ${path}`, handlers) },
     patch(path, ...handlers) { routes.set(`PATCH ${path}`, handlers) },
@@ -35,11 +37,20 @@ function fixture({ name = 'DineOS', failDatabase = false, failAudit = false } = 
     pool: { async query(sql, values) {
       queries.push({ sql, values })
       if (failDatabase) throw new Error('Database offline')
-      if (sql.startsWith('UPDATE')) {
+      if (sql.startsWith('UPDATE') && values.length === 3) {
+        if (values[2] !== revision) return { rows: [] }
+        const replacement = JSON.parse(values[1])
+        if (!Object.hasOwn(replacement, 'cashierBrowserVoiceEnabled') && Object.hasOwn(storedConfig, 'cashierBrowserVoiceEnabled')) {
+          replacement.cashierBrowserVoiceEnabled = storedConfig.cashierBrowserVoiceEnabled
+        }
+        storedConfig = replacement
+        storedName = values[0]
+        revision++
+      } else if (sql.startsWith('UPDATE')) {
         if (storedName !== values[1]) return { rows: [] }
         storedName = values[0]
       }
-      return { rows: storedName === null ? [] : [{ name: storedName }] }
+      return { rows: storedName === null ? [] : [{ name: storedName, config: storedConfig, revision }] }
     } },
     requireAuthenticatedUser(request, response, next) { return request.user ? next() : response.status(401).json({ error: 'Authentication is required.' }) },
     requireRole,
@@ -65,8 +76,30 @@ test('public reads expose shop display/configuration fields and disable caching'
   assert.equal(result.data.settings.name, 'DineOS')
   assert.equal(result.data.settings.config.serviceChargeRate, 10)
   assert.equal(result.data.settings.isAcceptingOrders, true)
-  assert.deepEqual(Object.keys(result.data.settings).sort(), ['config', 'isAcceptingOrders', 'name', 'orderingMessage', 'revision'].sort())
+  assert.deepEqual(Object.keys(result.data.settings).sort(), ['cashierBrowserVoiceEnabled', 'config', 'isAcceptingOrders', 'name', 'orderingMessage', 'revision'].sort())
+  assert.equal(result.data.settings.cashierBrowserVoiceEnabled, false)
+  assert.equal(Object.hasOwn(result.data.settings.config, 'cashierBrowserVoiceEnabled'), false)
   assert.equal(result.headers['Cache-Control'], 'no-store')
+})
+
+test('only admin can explicitly toggle cashier browser voice; older settings saves preserve it', async () => {
+  const app = fixture(), path = '/api/v1/admin/shop-settings'
+  const payload = { name: 'DineOS', config: {}, expectedRevision: 0 }
+  const write = (role, body) => app.request('PATCH', path, { role, body })
+  assert.equal((await write('cashier', { ...payload, cashierBrowserVoiceEnabled: true })).code, 403)
+  assert.equal((await write('admin', { ...payload, cashierBrowserVoiceEnabled: 'true' })).code, 400)
+  assert.equal(app.queries.length, 0)
+  const saved = await write('admin', { ...payload, cashierBrowserVoiceEnabled: true })
+  assert.equal(saved.code, 200)
+  assert.equal(saved.data.settings.cashierBrowserVoiceEnabled, true)
+  assert.equal(Object.hasOwn(saved.data.settings.config, 'cashierBrowserVoiceEnabled'), false)
+  assert.equal(JSON.parse(app.queries[0].values[1]).cashierBrowserVoiceEnabled, true)
+  const olderSave = await write('admin', { ...payload, expectedRevision: 1 })
+  assert.equal(olderSave.data.settings.cashierBrowserVoiceEnabled, true)
+  assert.equal(Object.hasOwn(JSON.parse(app.queries[1].values[1]), 'cashierBrowserVoiceEnabled'), false)
+  assert.match(app.queries[1].sql, /config->'cashierBrowserVoiceEnabled'/)
+  const disabled = await write('admin', { ...payload, expectedRevision: 2, cashierBrowserVoiceEnabled: false })
+  assert.equal(disabled.data.settings.cashierBrowserVoiceEnabled, false)
 })
 
 test('only admin can save; unauthenticated, cashier, kitchen and staff never write', async () => {

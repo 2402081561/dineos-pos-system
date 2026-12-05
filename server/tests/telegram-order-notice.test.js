@@ -12,12 +12,14 @@ test('sends a minimal audible order notice without paid broadcasting', async () 
     return { ok: true, json: async () => ({ ok: true }) }
   } })
   await notify(order, { tableNumber: 8 }, [
-    { name: '炒哥罗面', quantity: 2, notes: '不要辣\n不要葱', optionSnapshot: [{ groupName: '加料', options: [{ label: '加蛋' }] }] },
+    { name: '炒哥罗面', quantity: 2, notes: '不要辣\n<b>不要葱</b> & 不要蒜', optionSnapshot: [{ groupName: '加料', options: [{ label: '加蛋' }] }] },
     { name: '菠菜', quantity: 1 },
   ])
   assert.deepEqual(payload, {
     chat_id: '456',
-    text: '🔔 DineOS · New customer order\nTable 8\nOrder #2\n2× 炒哥罗面\n  Options: 加蛋\n  Note: 不要辣 不要葱\n1× 菠菜\nTotal: RM 18.00',
+    text: '🔔 <b>新订单 · NEW ORDER</b>\n<b>Table 8 · #2</b>\n\n<b>2× 炒哥罗面</b>\n    ↳ Options: 加蛋\n    ↳ <b>Note:</b> 不要辣 &lt;b&gt;不要葱&lt;/b&gt; &amp; 不要蒜\n\n<b>1× 菠菜</b>\n\n<b>TOTAL · RM 18.00</b>',
+    parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
     disable_notification: false,
     allow_paid_broadcast: false,
   })

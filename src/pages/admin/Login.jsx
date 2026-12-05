@@ -51,7 +51,7 @@ function Login() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8">
+    <main data-portal-login className="flex min-h-screen items-center justify-center bg-slate-950 px-4 py-8">
       <div className="w-full max-w-md"><div className="mb-4 flex justify-end gap-2"><PortalThemeToggle theme={theme} onToggle={toggleTheme} /><LanguageSwitch /></div>
         <Link className="mb-6 inline-block text-sm font-medium text-orange-300" to="/">{uiText("← Back to")}{' '}{name}
         </Link>

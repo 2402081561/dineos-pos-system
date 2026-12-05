@@ -37,7 +37,6 @@ function TableSummaryDialog({ table, statusLabel, payment, clearable, onClose, o
           <div><dt className="text-slate-500">{uiText("Seats")}</dt><dd className="mt-1 text-lg font-bold">{table.capacity ?? '—'}</dd></div>
           <div><dt className="text-slate-500">{uiText("Ordering sessions")}</dt><dd className="mt-1 text-lg font-bold">{table.participantCount ?? '—'}</dd></div>
         </dl>
-        <p className="mt-2 text-xs text-slate-500">{uiText("A shared ordering session can include several guests.")}</p>
         {table.orderCounts ? <>
           <h3 className="mt-5 text-sm font-bold">{uiText("Orders during this visit")}</h3>
           <dl className="mt-3 grid grid-cols-3 gap-2 text-sm">

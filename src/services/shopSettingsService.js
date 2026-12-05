@@ -11,5 +11,8 @@ export async function getShopSettings(signal) {
 }
 
 export async function updateShopSettings(settings, expectedRevision) {
-  return (await authenticatedApiRequest('/api/v1/admin/shop-settings', { method: 'PATCH', body: { name: settings.name, config: settings.config, expectedRevision } })).settings
+  const { name, config, cashierBrowserVoiceEnabled } = settings
+  const body = { name, config, expectedRevision }
+  if (typeof cashierBrowserVoiceEnabled === 'boolean') body.cashierBrowserVoiceEnabled = cashierBrowserVoiceEnabled
+  return (await authenticatedApiRequest('/api/v1/admin/shop-settings', { method: 'PATCH', body })).settings
 }

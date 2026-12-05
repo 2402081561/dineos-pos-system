@@ -6,7 +6,7 @@ import KitchenOrderCard from '../../components/kitchen/PrintableKitchenOrderCard
 import KitchenOrderSkeleton from '../../components/kitchen/KitchenOrderSkeleton'
 import useKitchenOrders from '../../hooks/useKitchenOrders'
 import { updateSupabaseKitchenOrderStatus } from '../../services/adminApiService'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { playKitchenAlert } from '../../utils/kitchenAlert'
 
 const soundPreferenceKey = 'dineos.kitchenAlertSoundEnabled'
@@ -21,6 +21,8 @@ function orderLabel(order) {
 
 function Dashboard() {
   const { t: uiText } = useCustomerLanguage()
+  const ticketElements = useRef(new Map())
+  const pendingQueueShift = useRef(null)
 
   const { orders, isLoading, error, newOrderIds, refresh } = useKitchenOrders()
   const [updatingOrderIds, setUpdatingOrderIds] = useState(new Set())
@@ -46,6 +48,33 @@ function Dashboard() {
   const visibleOrders = orders.filter((order) => statusFilter === 'active'
     ? ['received', 'preparing'].includes(String(order.status).toLowerCase())
     : String(order.status).toLowerCase() === statusFilter)
+
+  useLayoutEffect(() => {
+    const shift = pendingQueueShift.current
+    if (!shift) return
+    if (shift.filter !== statusFilter) {
+      pendingQueueShift.current = null
+      return
+    }
+    if (visibleOrders.some(order => order.id === shift.removedId)) return
+    pendingQueueShift.current = null
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    const moves = []
+    for (const [id, node] of ticketElements.current) {
+      const before = shift.positions.get(id)
+      if (!before || !node.animate || node.classList.contains('kitchen-ready-exit')) continue
+      const after = node.getBoundingClientRect()
+      const x = before.left - after.left
+      const y = before.top - after.top
+      if (Math.abs(x) > 1 || Math.abs(y) > 1) moves.push({ node, x, y })
+    }
+    for (const { node, x, y } of moves) {
+      node.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], {
+        duration: 260,
+        easing: 'cubic-bezier(.22, .61, .36, 1)',
+      })
+    }
+  })
 
   useEffect(() => {
     isMountedRef.current = true
@@ -105,21 +134,40 @@ function Dashboard() {
 
   async function handleUpdateStatus(orderId, status, expectedStatus, expectedVersion) {
     if (error || updatingOrderIdsRef.current.has(orderId)) return
-
+    let exitingTicket
     try {
       updatingOrderIdsRef.current.add(orderId)
       setUpdatingOrderIds(new Set(updatingOrderIdsRef.current))
       setUpdateError('')
       await updateSupabaseKitchenOrderStatus(orderId, status, expectedStatus, expectedVersion)
+      if (status === 'ready') {
+        const ticket = ticketElements.current.get(orderId)
+        if (ticket?.getAnimations) {
+          if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+            pendingQueueShift.current = {
+              filter: statusFilter,
+              removedId: orderId,
+              positions: new Map(Array.from(ticketElements.current, ([id, node]) => [id, node.getBoundingClientRect()])),
+            }
+          }
+          exitingTicket = ticket
+          ticket.classList.add('kitchen-ready-exit')
+          await Promise.allSettled(ticket.getAnimations()
+            .filter(animation => animation.animationName === 'kitchen-ticket-pop')
+            .map(animation => animation.finished))
+        }
+      }
       await refresh()
     } catch (apiError) {
+      if (pendingQueueShift.current?.removedId === orderId) pendingQueueShift.current = null
       console.error('[Kitchen Dashboard] Failed to update order status:', apiError)
-      setUpdateError(apiError.message?.includes('updated by another') ? 'This order was already updated. The queue will refresh automatically.' : 'We could not update this order. Please try again.')
+      setUpdateError(apiError.message?.includes('updated by another') ? 'This order has already been updated.' : 'We could not update this order. Please try again.')
       if (apiError.message?.includes('updated by another')) {
         await refresh()
         window.setTimeout(() => { if (isMountedRef.current) setUpdateError('') }, 2500)
       }
     } finally {
+      exitingTicket?.classList.remove('kitchen-ready-exit')
       updatingOrderIdsRef.current.delete(orderId)
       if (isMountedRef.current) setUpdatingOrderIds(new Set(updatingOrderIdsRef.current))
     }
@@ -132,7 +180,7 @@ function Dashboard() {
     {error && orders.length > 0 && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800">{uiText('Kitchen connection lost. Orders shown may be out of date; actions are paused until reconnection.')}</div>}
     {updateError && <StatePanel description={uiText(updateError)} title={uiText('Order update failed')} tone="error" />}
     {!isLoading && orders.length > 0 && <nav aria-label={uiText('Filter kitchen orders')} className="flex flex-wrap gap-2">{filters.map((filter) => <button aria-pressed={statusFilter === filter.id} className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-bold transition ${statusFilter === filter.id ? 'border-slate-900 bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-orange-300'}`} key={filter.id} onClick={() => setStatusFilter(filter.id)} type="button">{uiText(filter.label)} <span className="ml-1 tabular-nums">{filter.count}</span></button>)}</nav>}
-    {isLoading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, index) => <KitchenOrderSkeleton key={index} />)}</div> : error && orders.length === 0 ? <StatePanel description={uiText(error)} title={uiText('Kitchen orders unavailable')} tone="error" /> : orders.length === 0 ? <StatePanel description={uiText('New customer orders will appear here automatically.')} title={uiText('No active kitchen orders.')} /> : visibleOrders.length === 0 ? <StatePanel description={uiText('Choose another status to see more orders.')} title={uiText('No orders in this view.')} /> : <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleOrders.map((order) => <KitchenOrderCard isNewOrder={newOrderIds.has(order.id)} isUpdating={Boolean(error) || updatingOrderIds.has(order.id)} key={order.id} now={currentTime} onUpdateStatus={handleUpdateStatus} order={order} />)}</div>}
+    {isLoading ? <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }, (_, index) => <KitchenOrderSkeleton key={index} />)}</div> : error && orders.length === 0 ? <StatePanel description={uiText(error)} title={uiText('Kitchen orders unavailable')} tone="error" /> : orders.length === 0 ? <StatePanel title={uiText('No active kitchen orders.')} /> : visibleOrders.length === 0 ? <StatePanel title={uiText('No orders in this view.')} /> : <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">{visibleOrders.map((order) => <div className="relative min-w-0" key={order.id} ref={(node) => { if (node) ticketElements.current.set(order.id, node); else ticketElements.current.delete(order.id) }}><KitchenOrderCard isNewOrder={newOrderIds.has(order.id)} isUpdating={Boolean(error) || updatingOrderIds.has(order.id)} now={currentTime} onUpdateStatus={handleUpdateStatus} order={order} /></div>)}</div>}
   </div>
 }
 

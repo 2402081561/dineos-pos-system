@@ -93,7 +93,6 @@ function PointsHistory({ memberId, sessionId = '', showFilters = false }) {
     <section className="rounded-3xl border border-slate-100 bg-white shadow-sm">
       <div className="border-b border-slate-100 p-5">
         <h2 className="font-bold text-slate-900">{t("Points history")}</h2>
-        <p className="mt-1 text-sm text-slate-500">{t("Most recent 50 point activities.")}</p>
         {showFilters && (
           <div className="mt-4 grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)]">
             <select
@@ -121,7 +120,7 @@ function PointsHistory({ memberId, sessionId = '', showFilters = false }) {
         <p className="p-5 text-sm text-red-700">{t(error)}</p>
       ) : visible.length === 0 ? (
         <div className="p-5">
-          <StatePanel description={t("Start ordering to earn points.")} title={t("No points activity yet")} />
+          <StatePanel title={t("No points activity yet")} />
         </div>
       ) : (
         <div className="divide-y divide-slate-100">

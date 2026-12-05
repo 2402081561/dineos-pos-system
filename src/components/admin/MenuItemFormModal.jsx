@@ -5,17 +5,18 @@ import Button from '../common/Button'
 import MoneyInput from '../common/MoneyInput'
 import OptionGroupEditor from './OptionGroupEditor'
 import { validateOptionGroups } from '../../../server/src/posRules'
+import { validateMenuVoiceAliases } from '../../../server/src/menuVoiceAliases.js'
 
 const emptyMenuItem = {
   name: '', kitchenName: '', description: '', categoryId: '', price: '',
   // Retain historical fields on save, without exposing unused editor controls.
   ingredients: '', allergyInformation: '', isAvailable: true, isPopular: false,
-  imageFile: null, optionGroups: [],
+  imageFile: null, optionGroups: [], voiceAliasText: '',
 }
 const inputClass = 'mt-2 w-full rounded-xl border border-slate-200 px-3 py-2.5 font-normal outline-none focus:border-orange-400'
 
 function toFormValues(menuItem) {
-  return { ...emptyMenuItem, ...menuItem, kitchenName: menuItem?.kitchenName ?? '', price: String(menuItem?.price ?? ''), imageFile: null }
+  return { ...emptyMenuItem, ...menuItem, kitchenName: menuItem?.kitchenName ?? '', price: String(menuItem?.price ?? ''), imageFile: null, voiceAliasText: Array.isArray(menuItem?.voiceAliases) ? menuItem.voiceAliases.join('\n') : '' }
 }
 function isHeicFile(file) {
   return file?.type === 'image/heic' || file?.type === 'image/heif' || /\.(heic|heif)$/i.test(file?.name ?? '')
@@ -43,8 +44,11 @@ function MenuItemFormModal({ categories, error, initialItem, isSubmitting, onCan
     if (isSubmitting) return
     try {
       const optionGroups = validateOptionGroups(formData.optionGroups)
+      const { voiceAliasText, ...fields } = formData
+      const aliasLines = voiceAliasText.split(/\r?\n/u).map(name => name.trim()).filter(Boolean)
+      const voiceAliases = aliasLines.length || Array.isArray(initialItem?.voiceAliases) ? validateMenuVoiceAliases(aliasLines) : undefined
       setOptionError('')
-      onSubmit({ ...formData, optionGroups })
+      onSubmit({ ...fields, optionGroups, voiceAliases })
     } catch (validationError) { setOptionError(validationError.message) }
   }
   return createPortal(
@@ -57,10 +61,11 @@ function MenuItemFormModal({ categories, error, initialItem, isSubmitting, onCan
             <label className="text-sm font-bold">{t('Category')}<select className={`${inputClass} bg-white`} disabled={isSubmitting} onChange={event => updateField('categoryId', event.target.value)} required value={formData.categoryId}><option value="">{t('Select a category')}</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
             <label className="text-sm font-bold sm:col-span-2">{t('Description')}<textarea className={`${inputClass} min-h-24`} disabled={isSubmitting} onChange={event => updateField('description', event.target.value)} required value={formData.description}/></label>
             <label className="text-sm font-bold">{t('Price (RM)')}<MoneyInput className={inputClass} disabled={isSubmitting} onChange={event => updateField('price', event.target.value)} required placeholder="0.00" value={formData.price}/></label>
-            <div className="text-sm font-bold">{t('Food image')}<input accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/heic,image/heif" className="mt-2 block w-full text-sm font-normal text-slate-500" disabled={isSubmitting} onChange={event => updateField('imageFile', event.target.files?.[0] ?? null)} required={!initialItem} type="file"/><p className="mt-1 text-xs font-normal text-slate-400">{t(initialItem ? 'Choose a file only to replace the current image.' : 'Choose an image from your device.')} {t('JPG, JPEG, PNG, WEBP, HEIC or HEIF, up to 5 MB.')}</p>{isHeicFile(formData.imageFile) && <p className="mt-2 rounded-lg bg-orange-50 px-2.5 py-2 text-xs font-medium text-orange-800">{formData.imageFile.name} {t('is ready to upload. Your browser cannot preview HEIC locally, but Cloudinary will process it after upload.')}</p>}</div>
+            <div className="text-sm font-bold">{t('Food image')}<input accept=".jpg,.jpeg,.png,.webp,.heic,.heif,image/heic,image/heif" className="mt-2 block w-full text-sm font-normal text-slate-500" disabled={isSubmitting} onChange={event => updateField('imageFile', event.target.files?.[0] ?? null)} required={!initialItem} type="file"/><p className="mt-1 text-xs font-normal text-slate-400">{t('JPG, JPEG, PNG, WEBP, HEIC or HEIF, up to 5 MB.')}</p>{isHeicFile(formData.imageFile) && <p className="mt-2 rounded-lg bg-orange-50 px-2.5 py-2 text-xs font-medium text-orange-800">{formData.imageFile.name} {t('cannot be previewed here, but can still be uploaded.')}</p>}</div>
             {imagePreview && <div className="sm:col-span-2"><p className="text-sm font-bold">{t('Image preview')}</p><img alt="Selected food preview" className="mt-2 h-40 w-full rounded-xl object-cover" src={imagePreview}/></div>}
-            <label className="text-sm font-bold sm:col-span-2">{t('Kitchen short name')}<input className={inputClass} disabled={isSubmitting} maxLength={40} value={formData.kitchenName} onChange={event => updateField('kitchenName', event.target.value)} placeholder={t('e.g. 奶油鸡饭 / cont kt')}/><span className="mt-1 block text-xs font-normal text-slate-500">{t('Kitchen only. Leave blank to use the full dish name. Customer menus and receipts stay unchanged.')}</span></label>
+            <label className="text-sm font-bold sm:col-span-2">{t('Kitchen short name')}<input className={inputClass} disabled={isSubmitting} maxLength={40} value={formData.kitchenName} onChange={event => updateField('kitchenName', event.target.value)} placeholder={t('e.g. 奶油鸡饭 / cont kt')}/><span className="mt-1 block text-xs font-normal text-slate-500">{t('Kitchen only. Leave blank to use the full dish name.')}</span></label>
             <OptionGroupEditor disabled={isSubmitting} groups={formData.optionGroups} onChange={groups => { updateField('optionGroups', groups); setOptionError('') }}/>
+            <label className="text-sm font-bold sm:col-span-2">{t('Voice aliases')}<textarea className={inputClass} rows={3} disabled={isSubmitting} maxLength={1620} value={formData.voiceAliasText} onChange={event => updateField('voiceAliasText', event.target.value)}/><span className="mt-1 block text-xs font-normal text-slate-500">{t('One alias per line, up to 20. Shared aliases require manual selection.')}</span></label>
             <label className="flex items-center gap-3 text-sm font-bold"><input checked={formData.isAvailable} className="h-4 w-4 accent-orange-600" disabled={isSubmitting} onChange={event => updateField('isAvailable', event.target.checked)} type="checkbox"/>{t('Available')}</label>
             <label className="flex items-center gap-3 text-sm font-bold"><input checked={formData.isPopular} className="h-4 w-4 accent-orange-600" disabled={isSubmitting} onChange={event => updateField('isPopular', event.target.checked)} type="checkbox"/>{t('Popular')}</label>
           </div>

@@ -108,6 +108,33 @@ test('toggle exposes an accessible pressed state and translated next action', as
   } finally { f.cleanup() }
 })
 
+test('dark portal surfaces remain distinct and normal-sized text stays readable', () => {
+  const css = readFileSync(new URL('../src/styles/portal-theme.css', import.meta.url), 'utf8')
+  let palette
+  postcss.parse(css).walkRules(rule => {
+    if (rule.selector === "html[data-portal-theme='dark']") {
+      palette = Object.fromEntries(rule.nodes.filter(node => node.prop?.startsWith('--portal-')).map(node => [node.prop.slice(9), node.value]))
+    }
+  })
+  const luminance = hex => hex.slice(1).match(/../g).map(pair => {
+    const channel = parseInt(pair, 16) / 255
+    return channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4
+  }).reduce((sum, channel, index) => sum + channel * [.2126, .7152, .0722][index], 0)
+  const contrast = (a, b) => {
+    const [darker, lighter] = [luminance(a), luminance(b)].sort((x, y) => x - y)
+    return (lighter + .05) / (darker + .05)
+  }
+  for (const [lower, higher] of [['canvas', 'chrome'], ['chrome', 'surface'], ['surface', 'raised']]) {
+    assert(luminance(palette[lower]) < luminance(palette[higher]), `${higher} should be brighter than ${lower}`)
+  }
+  for (const [foreground, background] of [['ink', 'surface'], ['muted', 'raised'], ['subtle', 'raised'], ['accent', 'accent-fill']]) {
+    assert(contrast(palette[foreground], palette[background]) >= 4.5, `${foreground} on ${background}`)
+  }
+  for (const background of ['action', 'action-hover']) {
+    assert(contrast('#ffffff', palette[background]) >= 4.5, `white text on ${background}`)
+  }
+})
+
 test('every theme style is employee-portal-scoped, screen-only and does not invert images', () => {
   const css = readFileSync(new URL('../src/styles/portal-theme.css', import.meta.url), 'utf8')
   const ast = postcss.parse(css)

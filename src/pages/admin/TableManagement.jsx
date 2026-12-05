@@ -194,7 +194,6 @@ function TableManagement() {
         {filteredTables.length === 0 ? (
           <div className="p-8">
             <StatePanel
-              description={tables.length === 0 ? uiText("Add your first table to create its QR ordering access.") : uiText("Try another table number.")}
               title={tables.length === 0 ? uiText("No tables yet.") : uiText("No matching tables.")}
             />
           </div>
@@ -266,7 +265,7 @@ function TableManagement() {
 
       {isFormOpen && <TableFormModal error={actionError} initialTable={editingTable} isSubmitting={isSubmitting} onCancel={() => { if (!isSubmitting) { setIsFormOpen(false); setEditingTable(null) } }} onSubmit={handleSave} />}
       {deletingTable && <ConfirmationDialog confirmLabel="Delete table" description={uiText("Delete Table {{v0}}? This cannot be undone.", { v0: deletingTable.tableNumber })} isLoading={isSubmitting} onCancel={() => { if (!isSubmitting) setDeletingTable(null) }} onConfirm={handleDelete} title={uiText("Delete table")} />}
-      {clearingTable && <ConfirmationDialog confirmLabel="Clear table" description={uiText("Clear Table {{v0}}? The completed table session will be ended and the table will become available for the next customer. Historical orders and payment records will remain.", { v0: clearingTable.tableNumber })} isLoading={isClearing} onCancel={() => { if (!isClearing) setClearingTable(null) }} onConfirm={handleClearTable} title={uiText("Clear Table {{v0}}?", { v0: clearingTable.tableNumber })} />}
+      {clearingTable && <ConfirmationDialog confirmLabel="Clear table" description={uiText("Clear Table {{v0}}? This ends the visit. Orders and payments are kept.", { v0: clearingTable.tableNumber })} isLoading={isClearing} onCancel={() => { if (!isClearing) setClearingTable(null) }} onConfirm={handleClearTable} title={uiText("Clear Table {{v0}}?", { v0: clearingTable.tableNumber })} />}
       {qrTable && <TableQrModal onClose={() => setQrTable(null)} table={qrTable} />}
     </div>
   )

@@ -83,8 +83,8 @@ export default function Refunds() {
   const valid = detail && !source.loadError && Number(amount) > 0 && Number(amount) <= Number(detail.refundableAmount) && /^\d+(\.\d{1,2})?$/.test(amount) && reason.trim().length >= 3 && returned
   return <div className="space-y-5">
     <h1 className="text-xl font-bold">{t('Refund records')}</h1>
-    <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">{t('Manual record only. DineOS does not transfer money to a bank or e-wallet. Record this only after returning the money outside DineOS.')}</p>
-    <p className="text-xs text-slate-500">{t('Refunds do not reopen orders, restore stock or change serving status. Loyalty points are reversed proportionally; a negative balance is offset by future earnings.')}</p>
+    <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">{t('Return the money first, then record the refund here.')}</p>
+    <details className="text-xs leading-5 text-slate-500"><summary className="cursor-pointer">{t('What a refund changes')}</summary><p className="mt-1">{t('Refunds do not reopen orders, restore stock or change serving status. Loyalty points are reversed proportionally; a negative balance is offset by future earnings.')}</p></details>
     {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{t(error)}</p>}
     {source.loadError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{t(source.loadError)}</p>}
     {success && <div role="status" className="rounded-xl bg-emerald-50 p-4"><p>{t('Refund recorded')} · {formatCurrency(success.amount)}</p><Link className="mt-2 inline-block font-bold underline" to={`/admin/refunds/${encodeURIComponent(success.refundNumber)}`}>{t('Print refund record')}</Link></div>}

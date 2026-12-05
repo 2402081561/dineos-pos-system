@@ -13,7 +13,7 @@ test('retired service URL redirects without rendering forms, requests or login a
   assert.doesNotMatch(source, /createCustomerServiceRequest|useCustomerServiceRequests|onClick/)
 })
 
-test('More reserves the guest account area without service actions or a premature login form', async () => {
+test('More shows a concise guest empty state without service actions or a premature login form', async () => {
   const runtime = hookRuntime()
   const h = await bundleHarness("export {default as More} from './src/pages/customer/More.jsx';export {fixture} from 'account-placeholder-fixture'", runtime, {
     'account-placeholder-fixture': 'export const fixture={session:{tableNumber:1},membershipEnabled:true}',
@@ -23,7 +23,8 @@ test('More reserves the guest account area without service actions or a prematur
   })
   try {
     let tree = runtime.render(h.More)
-    assert.ok(findElement(tree, node => node.props?.children === 'Customer accounts will be available here later.'))
+    assert.ok(findElement(tree, node => node.props?.children === 'No extras available.'))
+    assert.doesNotMatch(JSON.stringify(tree), /will be available here later/)
     assert.equal(findElement(tree, node => node.props?.to === '/service-requests'), null)
     assert.equal(findElement(tree, node => node.type === 'form' || node.type === 'input' || node.type === 'button'), null)
     h.fixture.session = {tableNumber:1,memberId:'existing-member'}

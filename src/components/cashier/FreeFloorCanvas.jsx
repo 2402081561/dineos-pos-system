@@ -74,6 +74,6 @@ export default function FreeFloorCanvas({ area, tables, markers, editing, disabl
         </div>
       </div>
     </div>
-    {editing ? <div className="mt-3 flex flex-wrap items-center gap-3"><button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold" disabled={disabled || height >= PLAN_MAX_HEIGHT} onClick={() => setExtraHeight(Math.min(PLAN_MAX_HEIGHT, height + 200))}>{uiText("Add space below")}</button><p className="text-xs text-slate-500">{uiText("Drag to move · Arrow keys: 5px · Shift + arrows: 20px")}</p></div> : <p className="mt-2 text-xs text-slate-500">{uiText("Layout locked. Select a table to view its bill. Scroll to see more.")}</p>}
+    {editing ? <div className="mt-3 flex flex-wrap items-center gap-3"><button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold" disabled={disabled || height >= PLAN_MAX_HEIGHT} onClick={() => setExtraHeight(Math.min(PLAN_MAX_HEIGHT, height + 200))}>{uiText("Add space below")}</button><details className="text-xs text-slate-500"><summary className="cursor-pointer">{uiText("Layout shortcuts")}</summary><p className="mt-1">{uiText("Drag to move · Arrow keys: 5px · Shift + arrows: 20px")}</p></details></div> : null}
   </section>
 }

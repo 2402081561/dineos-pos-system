@@ -16,6 +16,7 @@ async function harness() {
     'counter-fixture': `export const fixture={actorId:'cashier-A',requests:[],committed:new Map(),loseFirst:false,errorStatus:0,malformed:false,setup:{tables:[{id:'${tableId}',tableNumber:1,tableSessionId:'${visitId}'}],items:[{id:'${itemId}',name:'Test rice',price:9,isAvailable:true}],settings:{serviceChargeRate:0,sstRate:0},settingsRevision:1}}`,
     useCustomerLanguage: 'export default ()=>({t:(text,options={})=>text.replace(/{{(\\w+)}}/g,(match,key)=>options[key]??match)})',
     useAdminAuth: `import {fixture} from 'counter-fixture';export default ()=>({authUser:fixture.actorId?{id:fixture.actorId}:null})`,
+    useShopSettings: `import {fixture} from 'counter-fixture';export default ()=>({settings:{cashierBrowserVoiceEnabled:fixture.browserVoiceEnabled},isLoading:fixture.shopSettingsLoading,error:fixture.shopSettingsError})`,
     deploymentFeatures: 'export const hasSavedTableVisitTools=true',
     'react-router-dom': `export const useSearchParams=()=>[new URLSearchParams('tableId=${tableId}')];export const Link=()=>null`,
     adminApiService: `import {fixture} from 'counter-fixture';export async function getSupabaseCashierOrderSetup(){return fixture.setup}export async function createSupabaseCashierOrder(body){
@@ -209,7 +210,7 @@ test('lost counter response freezes all edits and retries same payload/revision 
     assert.equal(next.fixture.committed.size, 1)
     const persisted = createCounterDraftStorage({ getStorage: () => browser.storage }).read('cashier-A')
     assert.equal(persisted.request, null); assert.deepEqual(persisted.cart, {})
-    assert.ok(findElement(next.page(), (node) => node.props?.children === 'The kitchen can now prepare this order. Payment and serving or collection are recorded separately.'))
+    assert.ok(findElement(next.page(), (node) => node.props?.title === 'Order sent to kitchen'))
   } finally { h.runtime.cleanup(); next?.runtime.cleanup(); browser.restore() }
 })
 
@@ -317,6 +318,72 @@ test('compact counter keeps table visible and edits on demand without changing t
     h.input('counter-table', '')
     assert.equal(editor().props.hidden, false, 'No-table selection must remain visible, not a hidden required input')
     assert.ok(h.action('Increase Test rice'), 'Opening table editor must not discard dishes')
+  } finally { h.runtime.cleanup(); browser.restore() }
+})
+
+test('voice preview can add to a confirmed table draft without sending an order', async () => {
+  const browser = browserStorage(), h = await harness()
+  try {
+    const otherTable = 'f203d9c5-bac2-45d4-9e8c-6fd628b6bd5e'
+    h.fixture.setup.tables.push({ id: otherTable, tableNumber: 8, tableSessionId: null })
+    await h.load()
+    const find = predicate => findElement(h.page(), predicate)
+    find(node => node.type === 'button' && node.props['aria-expanded'] === false && JSON.stringify(node.props.children).includes('Order draft')).props.onClick()
+    const inputPhrase = value => find(node => node.type === 'textarea' && node.props['aria-label'] === 'Order draft').props.onChange({ target: { value } })
+    const add = () => find(node => node.type?.name === 'Button' && node.props.children === 'Add reviewed draft to cart')
+    inputPhrase('Table 8, two Test rice, one no onion')
+    assert.equal(add().props.disabled, true)
+    const useTable = find(node => node.type === 'input' && node.props.type === 'checkbox' && node.props.checked === false)
+    useTable.props.onChange({ target: { checked: true } })
+    assert.equal(add().props.disabled, false)
+    add().props.onClick()
+    assert.equal(h.fixture.requests.length, 0)
+    const saved = createCounterDraftStorage(browser.storage).read(h.fixture.actorId)
+    assert.equal(saved.tableId, otherTable)
+    assert.deepEqual(Object.values(saved.cart).map(line => [line.quantity, line.notes]), [[1, 'no onion'], [1, '']])
+    find(node => node.type === 'button' && node.props['aria-expanded'] === false && JSON.stringify(node.props.children).includes('Order draft')).props.onClick()
+    inputPhrase('Table 1, one Test rice')
+    assert.equal(add().props.disabled, true, 'Never transfer an existing cart to a table from a transcript')
+  } finally { h.runtime.cleanup(); browser.restore() }
+})
+
+test('browser recording is opt-in and stops when the shop turns it off, without losing the typed draft', async () => {
+  const browser = browserStorage(), h = await harness()
+  let starts = 0, aborts = 0, recognition
+  window.SpeechRecognition = class {
+    constructor() { recognition = this }
+    start() { ++starts; this.onaudiostart?.() }
+    abort() { ++aborts; this.onend?.() }
+  }
+  try {
+    await h.load()
+    const find = predicate => findElement(h.page(), predicate)
+    const mic = () => find(node => node.type === 'button' && node.props.children === 'Start recording')
+    const typed = () => find(node => node.type === 'textarea' && ['Order draft', 'Voice order draft'].includes(node.props['aria-label']))
+    find(node => node.type === 'button' && node.props['aria-expanded'] === false && JSON.stringify(node.props.children).includes('Order draft')).props.onClick()
+    typed().props.onChange({ target: { value: 'one Test rice' } })
+    assert.equal(mic(), null, 'older API or unset setting does not show the microphone')
+    h.fixture.browserVoiceEnabled = true
+    h.fixture.shopSettingsLoading = true
+    assert.equal(mic(), null, 'loading settings are not consent')
+    h.fixture.shopSettingsLoading = false
+    h.fixture.shopSettingsError = 'offline'
+    assert.equal(mic(), null, 'stale settings do not enable the microphone')
+    h.fixture.shopSettingsError = ''
+    assert.equal(starts, 0, 'the setting does not start the microphone')
+    const start = mic()
+    h.runtime.effects()
+    start.props.onClick()
+    assert.equal(starts, 1)
+    assert.equal(typed().props.disabled, true)
+    h.fixture.browserVoiceEnabled = false
+    assert.equal(mic(), null)
+    h.runtime.effects()
+    assert.equal(aborts, 1)
+    assert.equal(typed().props.disabled, false)
+    recognition.onresult?.({ results: [[{ transcript: 'two Test rice' }]] })
+    assert.equal(typed().props.value, 'one Test rice')
+    assert.equal(h.fixture.requests.length, 0)
   } finally { h.runtime.cleanup(); browser.restore() }
 })
 

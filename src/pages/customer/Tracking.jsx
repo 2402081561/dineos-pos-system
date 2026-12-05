@@ -15,7 +15,7 @@ import { formatCurrency } from '../../utils/currency'
 import { customerOrderLabel as getOrderNumber } from '../../utils/customerOrder'
 import useShopSettings from '../../hooks/useShopSettings'
 
-const statuses = [{ key: 'received', title: 'Received', text: 'Your order has reached the kitchen.', icon: '✓' }, { key: 'preparing', title: 'Preparing', text: 'Your food is being prepared.', icon: '⌁' }, { key: 'ready', title: 'Ready', text: 'Your dishes are almost at your table.', icon: '★' }, { key: 'served', title: 'Served', text: 'Enjoy your meal!', icon: '✓' }]
+const statuses = [{ key: 'received', title: 'Received', icon: '✓' }, { key: 'preparing', title: 'Preparing', icon: '⌁' }, { key: 'ready', title: 'Ready', icon: '★' }, { key: 'served', title: 'Served', icon: '✓' }]
 
 function itemQuantity(items) {
   return Math.max(1, (items ?? []).reduce((sum, item) => sum + (Number(item.quantity) || 0), 0))
@@ -28,7 +28,7 @@ function getPreparationEstimate(status, order, t) {
   if (status === 'served') return { detail: 'Your order has been completed.', time: 'Completed', totalQuantity }
   if (status === 'preparing') return { detail: 'Your food is being prepared.', time: 'Preparing', totalQuantity }
   const estimate = order.preparationEstimate
-  const detail = t(estimate ? 'Includes the current kitchen queue. Estimated only; actual time may vary.' : 'Waiting for the kitchen. Please ask our staff for an update.')
+  const detail = t(estimate ? 'Estimated wait. Actual time may vary.' : 'Waiting for the kitchen. Please ask our staff for an update.')
   return { detail, time: estimate?.label ?? 'Estimate unavailable', totalQuantity }
 }
 
@@ -52,10 +52,9 @@ function Tracking() {
   const isMixed = order.orderType === 'mixed'
   const isTakeAway = order.orderType === 'take_away'
   const progressStatuses = config.requireHandoffConfirmation === false && order.status !== 'served' ? statuses.filter((step) => step.key !== 'served') : statuses
-  const displayStatuses = progressStatuses.map((step) => !isTakeAway ? isMixed && step.key === 'ready' ? { ...step, text: 'Dine-in items will be served at your table. Collect take-away items at the counter.' } : isMixed && step.key === 'served' ? { ...step, text: 'Dine-in items have been served and take-away items collected.' } : step : step.key === 'preparing'
-    ? { ...step, text: 'Your food is being prepared and packed.' }
-    : step.key === 'ready' ? { ...step, title: 'Ready for collection', text: 'Please collect your take-away order from the counter.' }
-    : step.key === 'served' ? { ...step, title: 'Collected', text: 'Your take-away order has been collected.' } : step)
+  const displayStatuses = isTakeAway ? progressStatuses.map((step) => step.key === 'ready'
+    ? { ...step, title: 'Ready for collection' }
+    : step.key === 'served' ? { ...step, title: 'Collected' } : step) : progressStatuses
   const currentStatus = String(order.status).toLowerCase()
   const statusIndex = Math.max(0, statuses.findIndex((step) => step.key === currentStatus))
   const progress = ((statusIndex + 1) / progressStatuses.length) * 100
@@ -67,8 +66,7 @@ function Tracking() {
   const isReady = currentStatus === 'ready'
   const olderOrders = orders.slice(1)
   const preparationEstimate = getPreparationEstimate(currentStatus, order, t)
-  if (isTakeAway && currentStatus === 'ready') { preparationEstimate.time = 'Ready for collection'; preparationEstimate.detail = 'Please collect your take-away order from the counter.' }
-  if (isTakeAway && currentStatus === 'served') preparationEstimate.detail = 'Your take-away order has been collected.'
+  if (isTakeAway && currentStatus === 'ready') preparationEstimate.time = 'Ready for collection'
 
   const paidAmount = Number(order.paidAmount ?? (isPaid ? order.grandTotal : 0))
   const paymentLabel = isPaid ? 'Paid' : paidAmount > 0 ? 'Partially paid' : 'Unpaid'
@@ -83,10 +81,9 @@ function Tracking() {
     <section className="rounded-2xl border border-slate-200/70 bg-white p-5 text-center sm:p-6">
       <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-2xl font-bold text-orange-600">{isCompleted || currentStatus === 'received' ? '✓' : isReady ? '✓' : '◷'}</span>
       <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">{title}</h1>
-      {order.pickupCode && <div className="mt-5 rounded-2xl bg-orange-50 p-4"><p className="text-xs font-bold text-orange-700">{t('Your pickup number')}</p><p className="mt-2 text-5xl font-extrabold tracking-wide text-orange-800">{order.pickupCode}</p><p className="mt-2 text-sm font-semibold">{order.pickupReference}</p><p className="mt-2 text-xs text-slate-500">{t('Show this pickup number at the counter. Numbers restart each Malaysia business day.')}</p></div>}
-      <p className="mt-2 text-sm leading-6 text-slate-500">{t(isCompleted ? 'Thank you for your order.' : isAwaitingPayment ? isTakeAway ? 'Your take-away order has been collected. Please settle the bill with the cashier.' : 'Your order has been served. Please settle the bill with the cashier.' : 'We will keep this page updated as your order moves through the kitchen.')}</p>
+      {order.pickupCode && <div className="mt-5 rounded-2xl bg-orange-50 p-4"><p className="text-xs font-bold text-orange-700">{t('Your pickup number')}</p><p className="mt-2 text-5xl font-extrabold tracking-wide text-orange-800">{order.pickupCode}</p><p className="mt-2 text-sm font-semibold">{order.pickupReference}</p><p className="mt-2 text-xs text-slate-500">{t('Show this pickup number at the counter.')}</p></div>}
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2"><OrderTypeBadge orderType={order.orderType} /><span className={`rounded-lg px-3 py-1 text-xs font-bold ${isPaid ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>{t(paymentLabel)}</span></div>
-      {!isPaid && <p className="mt-3 text-xs font-medium leading-5 text-slate-500">{t('Order received does not mean paid. Please pay at the counter.')}</p>}
+      {!isPaid && <p className="mt-3 text-xs font-medium leading-5 text-slate-500">{t('Please pay at the counter.')}</p>}
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white">
@@ -100,7 +97,7 @@ function Tracking() {
     </section>
 
     <section aria-label={t('Order progress')} className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-bold text-slate-900">{t(isReady ? 'Your order is ready' : 'Order progress')}</h2><p className="mt-1 text-xs leading-5 text-slate-500">{t(isReady ? isMixed ? 'Dine-in items will be served at your table. Collect take-away items at the counter.' : isTakeAway ? 'Please collect your take-away order from the counter.' : 'Our team will bring it to your table shortly.' : displayStatuses[statusIndex].text)}</p></div><span className="shrink-0 rounded-lg bg-orange-50 px-2 py-1 text-xs font-bold text-orange-800">{t(preparationEstimate.time)}</span></div>
+      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-bold text-slate-900">{t(isReady ? 'Your order is ready' : 'Order progress')}</h2>{isReady && (isMixed || isTakeAway) && <p className="mt-1 text-xs leading-5 text-slate-500">{t(isMixed ? 'Dine-in items will be served at your table. Collect take-away items at the counter.' : 'Please collect your take-away order from the counter.')}</p>}</div><span className="shrink-0 rounded-lg bg-orange-50 px-2 py-1 text-xs font-bold text-orange-800">{t(preparationEstimate.time)}</span></div>
       <div aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-orange-500 transition-all duration-700" style={{ width: `${progress}%` }} /></div>
       <ol className={`mt-3 grid gap-2 ${displayStatuses.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>{displayStatuses.map((step, index) => <li aria-current={index === statusIndex ? 'step' : undefined} className={`min-w-0 break-words text-center text-[11px] font-semibold leading-5 ${index <= statusIndex ? 'text-orange-700' : 'text-slate-400'}`} key={step.key}><span aria-hidden="true" className="mb-1 block">{index <= statusIndex ? '●' : '○'}</span>{t(step.title)}</li>)}</ol>
       {['received', 'preparing'].includes(currentStatus) && <p className="mt-3 text-xs leading-5 text-slate-500">{t(preparationEstimate.detail)}</p>}

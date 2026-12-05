@@ -44,7 +44,7 @@ function StaffRequestQueue({ compact = false, error, isLoading, onRefresh, reque
 
   if (isLoading) return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: compact ? 3 : 6 }, (_, index) => <ServiceRequestSkeleton key={index} />)}</div>
   if (error && requests.length === 0) return <StatePanel description={uiText(error)} title={uiText("Service requests unavailable")} tone="error" />
-  return <>{updateError && <StatePanel description={uiText(updateError)} title={uiText("Request update failed")} tone="error" />}{visibleRequests.length === 0 ? <StatePanel description={uiText("New customer requests will appear here automatically.")} title={uiText("No active service requests.")} /> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleRequests.map((request) => <ServiceRequestCard isUpdating={Boolean(error) || updatingRequestIds.has(request.id)} key={request.id} onComplete={handleCompleteRequest} request={request} />)}</div>}</>
+  return <>{updateError && <StatePanel description={uiText(updateError)} title={uiText("Request update failed")} tone="error" />}{visibleRequests.length === 0 ? <StatePanel title={uiText("No active service requests.")} /> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleRequests.map((request) => <ServiceRequestCard isUpdating={Boolean(error) || updatingRequestIds.has(request.id)} key={request.id} onComplete={handleCompleteRequest} request={request} />)}</div>}</>
 }
 
 export default StaffRequestQueue

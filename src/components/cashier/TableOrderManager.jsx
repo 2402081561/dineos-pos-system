@@ -52,7 +52,7 @@ export default function TableOrderManager({ table, onClose, onPay }) {
   return <PosDialog title={uiText("Table {{v0}} · Orders", { v0: table.tableNumber })} onClose={onClose} busy={busy}>
     {hasSavedTableVisitTools&&!draft&&<TableVisitMoveControls table={table} onDone={onClose}/>}
     {!draft && onPay && <Button className="mb-4" onClick={onPay}>{uiText("Pay selected items / table bill")}</Button>}
-    {!draft && <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-slate-500">{uiText("Orders in this table visit · refreshes every 5 seconds.")}</p>{orders.some((order) => order.tableSessionStatus === 'active') && <Link className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-bold text-white" to={`/cashier/new-order?tableId=${encodeURIComponent(table.id)}`} onClick={onClose}>{uiText("+ Add order")}</Link>}</div>}
+    {!draft && <div className="mb-4 flex flex-wrap items-center justify-end gap-2">{orders.some((order) => order.tableSessionStatus === 'active') && <Link className="rounded-lg bg-orange-600 px-3 py-2 text-sm font-bold text-white" to={`/cashier/new-order?tableId=${encodeURIComponent(table.id)}`} onClick={onClose}>{uiText("+ Add order")}</Link>}</div>}
     {loading && <p role="status">{uiText("Loading orders...")}</p>}
     {message && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{uiText(message)}</p>}
     {error && <div role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{uiText(error)}<Button className="ml-2" variant="outline" disabled={busy} onClick={() => { setDraft(null); void load() }}>{uiText("Reload orders")}</Button></div>}
