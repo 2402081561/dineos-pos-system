@@ -44,8 +44,9 @@ function CustomerLayoutContent() {
   ] : []
   const sectionNavigation = session && sectionLinks.length > 0 && <nav aria-label={isOrdersPage ? t("Order views") : t("Table bill views")} className="mx-auto flex max-w-4xl gap-2 rounded-xl border border-slate-100 bg-white p-1.5">{sectionLinks.map(({ label, to }) => <NavLink className={({ isActive }) => `flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold transition sm:text-sm ${isActive ? 'bg-orange-50 text-orange-700' : 'text-slate-500 hover:bg-slate-50 hover:text-slate-800'}`} end key={to} to={to}>{t(label)}</NavLink>)}</nav>
 
-  const showGameCart = session && pathname.replace(/\/+$/, '') === '/more/catch'
-  const showCartShortcut = session && pathname !== '/cart' && !showGameCart
+  const isGamePage = pathname.replace(/\/+$/, '') === '/more/catch'
+  const showGameCart = session && isGamePage && cartItemCount > 0
+  const showCartShortcut = session && pathname !== '/cart' && !isGamePage
   const orderingNotice = session && !settingsLoading && (settingsError || !settings.isAcceptingOrders)
   // PortalLayout renders floatingAction outside the animated main element, so
   // its fixed position stays attached to the viewport while scrolling.

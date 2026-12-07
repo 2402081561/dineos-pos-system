@@ -81,7 +81,7 @@ function TableSummary() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-7">
-      <SectionHeading description={isSharedTable ? t('This is the whole table’s unpaid amount, not one person’s bill.') : undefined} eyebrow={t('Table {{number}}', { number: tableNumber })} title={t("Table summary")} />
+      <SectionHeading eyebrow={t('Table {{number}}', { number: tableNumber })} title={t("Table summary")} />
       <section className="overflow-hidden rounded-3xl bg-gradient-to-br from-orange-600 to-orange-500 p-6 text-white shadow-xl shadow-orange-600/20 sm:p-7">
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-orange-100">{t("Current unpaid table total")}</p>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-4">

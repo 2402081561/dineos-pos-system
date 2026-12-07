@@ -39,7 +39,7 @@ test('operational warnings are retained rather than globally hiding descriptions
   const read = file => readFileSync(new URL(`../src/pages/${file}`, import.meta.url), 'utf8')
   assert.doesNotMatch(read('admin/AuditLog.jsx'), /predictable realtime updates/)
   assert.match(read('admin/ShopSettings.jsx'), /Charges apply to the discounted food subtotal on new orders only/)
-  assert(read('customer/TableSummary.jsx').includes('This is the whole table’s unpaid amount, not one person’s bill.'))
+  assert(!read('customer/TableSummary.jsx').includes('This is the whole table’s unpaid amount, not one person’s bill.'))
   assert(read('admin/Login.jsx').includes('onSubmit={handleSubmit}'))
   assert(read('admin/Login.jsx').includes('disabled={isLoading}'))
   assert(!read('admin/Login.jsx').includes('· Control Centre'))

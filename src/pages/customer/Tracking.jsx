@@ -14,6 +14,7 @@ import useLatestOrder from '../../hooks/useLatestOrder'
 import { formatCurrency } from '../../utils/currency'
 import { customerOrderLabel as getOrderNumber } from '../../utils/customerOrder'
 import useShopSettings from '../../hooks/useShopSettings'
+import WaitingGameLink from '../../components/customer/WaitingGameLink'
 
 const statuses = [{ key: 'received', title: 'Received', icon: '✓' }, { key: 'preparing', title: 'Preparing', icon: '⌁' }, { key: 'ready', title: 'Ready', icon: '★' }, { key: 'served', title: 'Served', icon: '✓' }]
 
@@ -73,11 +74,7 @@ function Tracking() {
   const title = isCompleted ? t('Payment Completed') : isAwaitingPayment ? t('Awaiting Payment') : currentStatus === 'received' ? t('Order received') : t('Order {{status}}', { status: isTakeAway ? t(displayStatuses[statusIndex].title) : statusLabel(statuses[statusIndex].key) })
 
   return <div className="customer-tracking-page mx-auto max-w-2xl space-y-5">
-    {!settingsLoading && !settingsError && config.miniGameEnabled === true && ['received', 'preparing'].includes(currentStatus) && (
-      <Link className="inline-flex min-h-11 items-center rounded-xl border border-orange-200 bg-orange-50 px-4 text-sm font-bold text-orange-800" to="/more/catch" state={{ waitingOrderId: order.id }}>
-        {t('Play while you wait')}
-      </Link>
-    )}
+    <WaitingGameLink enabled={!settingsLoading && !settingsError && config.miniGameEnabled === true} orders={[order]} />
     <section className="rounded-2xl border border-slate-200/70 bg-white p-5 text-center sm:p-6">
       <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-2xl font-bold text-orange-600">{isCompleted || currentStatus === 'received' ? '✓' : isReady ? '✓' : '◷'}</span>
       <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">{title}</h1>

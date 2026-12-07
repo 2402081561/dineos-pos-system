@@ -8,7 +8,7 @@ const bestKey = 'dineos.catchIngredients.best'
 const ingredients = ['🥕', '🍅', '🥬', '🍄', '🌽', '🥦', '🫑', '🍗', '🥩', '🦐', '🍖']
 const clampPan = (x) => Math.max(12, Math.min(88, x))
 
-function playBurntSizzle(context) {
+function playPenaltySound(context) {
   const duration = 0.36
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate)
   const samples = buffer.getChannelData(0)
@@ -70,7 +70,7 @@ function CatchRound({ t }) {
     if (phase !== 'playing') return
     let lastTime = performance.now(), elapsed = 0, feedback
     let request, items = [], nextSpawn = 420, id = 0, score = 0
-    let caught = 0, burntCaught = 0
+    let caught = 0, bombsCaught = 0
     function resetClock() { lastTime = performance.now() }
     document.addEventListener('visibilitychange', resetClock)
     function tick(now) {
@@ -80,28 +80,28 @@ function CatchRound({ t }) {
         const record = Math.max(best, score)
         try { localStorage.setItem(bestKey, String(record)) } catch { /* Optional local score. */ }
         setBest(record)
-        setFrame({ time: 0, score, items: [], caught, burntCaught, newRecord: score > best })
+        setFrame({ time: 0, score, items: [], caught, bombsCaught, newRecord: score > best })
         setPhase('finished')
         return
       }
       if (elapsed >= nextSpawn) {
-        const burnt = id > 1 && Math.random() < 0.36
-        items.push({ id: id++, born: elapsed, x: 12 + Math.random() * 76, burnt, icon: burnt ? '🥩' : ingredients[Math.floor(Math.random() * ingredients.length)] })
+        const bomb = id > 1 && Math.random() < 0.36
+        items.push({ id: id++, born: elapsed, x: 12 + Math.random() * 76, bomb, icon: bomb ? '💣' : ingredients[Math.floor(Math.random() * ingredients.length)] })
         nextSpawn = elapsed + Math.max(430, 850 - elapsed / 75)
       }
       items = items.flatMap((item) => {
         const y = (elapsed - item.born) / 23
         if (y < 86) return [{ ...item, y }]
         if (Math.abs(item.x - pan.current) <= 12) {
-          const next = Math.max(0, score + (item.burnt ? -2 : 1))
-          feedback = { amount: next - score, burnt: item.burnt, until: elapsed + 600 }
+          const next = Math.max(0, score + (item.bomb ? -2 : 1))
+          feedback = { amount: next - score, bomb: item.bomb, until: elapsed + 600 }
           score = next
-          if (item.burnt) burntCaught++
+          if (item.bomb) bombsCaught++
           else caught++
-          if (!document.hidden) navigator.vibrate?.(item.burnt ? [35, 30, 35] : 16)
+          if (!document.hidden) navigator.vibrate?.(item.bomb ? [35, 30, 35] : 16)
           const context = audio.current
-          if (context?.state === 'running' && !document.hidden && item.burnt) {
-            playBurntSizzle(context)
+          if (context?.state === 'running' && !document.hidden && item.bomb) {
+            playPenaltySound(context)
           } else if (context?.state === 'running' && !document.hidden) {
             const oscillator = context.createOscillator(), gain = context.createGain()
             const at = context.currentTime
@@ -134,14 +134,14 @@ function CatchRound({ t }) {
   }
 
   return <>
-    <p className="text-sm text-slate-600">{t('Drag the pan or use the left and right arrow keys. Catch ingredients (+1) and avoid burnt food (−2).')}</p>
+    <p className="text-xs text-slate-600 sm:text-sm">{t('Drag to catch (+1). Avoid bombs (−2).')} <span className="sr-only sm:not-sr-only">{t('You can also use the arrow keys.')}</span></p>
     <div className="grid grid-cols-3 gap-2 text-center text-sm font-bold">
       <div>{t('Time left')}<div className="text-xl tabular-nums">{frame.time}s</div></div>
       <div>{t('Score')}<div className="text-xl tabular-nums">{frame.score}</div></div>
       <div>{t('Best score')}<div className="text-xl tabular-nums">{best}</div></div>
     </div>
     <div ref={board} role="region" aria-label={t('Game board')} tabIndex={0}
-      className="relative h-[min(52dvh,26rem)] min-h-52 select-none overflow-hidden rounded-2xl border border-orange-200 bg-orange-50 focus-visible:ring-2 focus-visible:ring-orange-600"
+      className="relative h-[clamp(11rem,41svh,22rem)] select-none overflow-hidden rounded-2xl border border-orange-200 bg-orange-50 focus-visible:ring-2 focus-visible:ring-orange-600 sm:h-[min(52dvh,26rem)]"
       style={{ touchAction: phase === 'playing' ? 'none' : 'auto' }}
       onPointerDown={(event) => {
         if (phase !== 'playing' || !event.isPrimary) return
@@ -161,15 +161,15 @@ function CatchRound({ t }) {
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 h-[14%] border-t-4 border-amber-700/25 bg-[#d49b67]" style={{
         backgroundImage: 'repeating-linear-gradient(0deg, #8d542718 0 1px, transparent 1px 7px), linear-gradient(#f0bc86, #c88b57)',
       }} />
-      {frame.items.map((item) => <span aria-hidden="true" key={item.id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-3xl ${item.burnt ? 'rounded-full bg-slate-900 p-1' : ''}`} style={{ left: item.x + '%', top: item.y + '%' }}><span className={item.burnt ? "inline-block grayscale brightness-50" : undefined}>{item.icon}</span>{item.burnt && <small className="absolute -right-2 -top-2 rounded-full bg-white px-1 text-sm font-black text-slate-900">!</small>}</span>)}
-      {frame.feedback && <span aria-hidden="true" className={`pointer-events-none absolute right-3 top-3 rounded-lg bg-white px-3 py-1 text-lg font-black ${frame.feedback.burnt ? 'text-red-800' : 'text-green-800'}`}>{frame.feedback.burnt ? '' : '+'}{frame.feedback.amount}</span>}
+      {frame.items.map((item) => <span aria-hidden="true" key={item.id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 text-3xl ${item.bomb ? 'rounded-full bg-red-100 p-1 ring-1 ring-red-300' : ''}`} style={{ left: item.x + '%', top: item.y + '%' }}>{item.icon}{item.bomb && <small className="absolute -right-2 -top-2 rounded-full bg-white px-1 text-sm font-black text-slate-900">!</small>}</span>)}
+      {frame.feedback && <span aria-hidden="true" className={`pointer-events-none absolute right-3 top-3 rounded-lg bg-white px-3 py-1 text-lg font-black ${frame.feedback.bomb ? 'text-red-800' : 'text-green-800'}`}>{frame.feedback.bomb ? '' : '+'}{frame.feedback.amount}</span>}
       <span aria-hidden="true" className="pointer-events-none absolute top-[86%] -translate-x-1/2 -translate-y-1/2 text-5xl" style={{ left: position + '%' }}>🍳</span>
       {phase !== 'playing' && <div className="absolute inset-0 grid place-content-center gap-3 bg-white/70 text-center">
         {phase === 'finished' && <div role="status" className="mx-3 rounded-xl bg-white px-4 py-2 text-sm text-slate-800">
           <p className="font-bold">{t('Round over')} · {t('Score')}: {frame.score}</p>
           {frame.newRecord && <p className="font-extrabold text-orange-800">🏆 {t('New record!')}</p>}
           <p>{t('Ingredients caught')}: {frame.caught}</p>
-          <p>{t('Burnt steaks caught')}: {frame.burntCaught}</p>
+          <p>{t('Bombs caught')}: {frame.bombsCaught}</p>
         </div>}
         <button type="button" onClick={start} className="min-h-11 rounded-xl bg-orange-700 px-5 font-bold text-white">{t(phase === 'idle' ? 'Start game' : 'Play again')}</button>
       </div>}
@@ -182,7 +182,7 @@ function OrderReadyNotice({ t }) {
   const { order, orders, error, isLoading } = useLatestOrder()
   const watched = state?.waitingOrderId ? orders.find(({ id }) => id === state.waitingOrderId) : order
   const ready = !error && !isLoading && watched?.status === 'ready'
-  return <div role="status" aria-live="polite" className="min-h-11">
+  return <div role="status" aria-live="polite" className={ready ? undefined : 'sr-only'}>
     {ready && <div className="flex flex-wrap items-center justify-between gap-x-3 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-900">
       <span>{t('Your order is ready')}</span>
       <Link className="inline-flex min-h-11 items-center underline" to="/orders">{t('View order')}</Link>
@@ -193,7 +193,7 @@ function OrderReadyNotice({ t }) {
 export default function CatchIngredients() {
   const { t } = useCustomerLanguage()
   const { config, isLoading, error } = useShopSettings()
-  return <div className="mx-auto max-w-lg space-y-4">
+  return <div className="mx-auto max-w-lg space-y-2.5 sm:space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-x-4">
       <Link className="inline-flex min-h-11 items-center font-semibold text-orange-800 underline" to="/more">{t('Back to More')}</Link>
       <Link className="inline-flex min-h-11 items-center font-semibold text-orange-800 underline" to="/orders">{t('My Orders')}</Link>

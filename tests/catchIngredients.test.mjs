@@ -22,6 +22,21 @@ test('direct game route only mounts the game when the restaurant enables it', as
   assert(round)
   const board = runtime.render(round.type, round.props)
   assert(findElement(board, n => n.type === 'button' && n.props.children === 'Start game'))
+  assert.match(findElement(board, n => n.props?.['aria-label'] === 'Game board').props.className, /41svh/)
   h.fixture.error = 'offline'
   assert.equal(game(), null)
+})
+
+test('waiting game entry points to a pending order and disappears when disabled or ready', async () => {
+  const runtime = hookRuntime()
+  const { GameLink } = await bundleHarness("export {default as GameLink} from './src/components/customer/WaitingGameLink.jsx'", runtime, {
+    useCustomerLanguage: 'export default ()=>({t:text=>text})',
+  })
+  const orders = [{ id: 'ready', status: 'ready' }, { id: 'pending', status: 'preparing' }]
+  assert.equal(runtime.render(GameLink, { enabled: false, orders }), null)
+  assert.equal(runtime.render(GameLink, { enabled: true, orders: orders.slice(0, 1) }), null)
+  const entry = runtime.render(GameLink, { enabled: true, orders })
+  assert.equal(entry.props.to, '/more/catch')
+  assert.deepEqual(entry.props.state, { waitingOrderId: 'pending' })
+  assert.match(JSON.stringify(entry), /Play game/)
 })
