@@ -7,6 +7,7 @@ import HandoffQueue from '../staff/HandoffQueue'
 import TableFloorPlan from './TableFloorPlan'
 import Button from '../common/Button'
 import TableOrderManager from './TableOrderManager'
+import TakeawayAcceptanceQueue from './TakeawayAcceptanceQueue'
 import { formatCurrency } from '../../utils/currency'
 import { orderPaymentLabel, orderStatusLabel, orderStatusStyle } from '../../utils/adminOrderPresentation'
 import useShopSettings from '../../hooks/useShopSettings'
@@ -58,6 +59,7 @@ function CashierOverview({ summary, recentOrders, billRequests = [], assignmentA
         <p className={`mt-2 break-words font-bold leading-tight tabular-nums ${index === 2 ? 'text-base' : 'text-xl sm:text-2xl'}`}>{value}</p>
         <p className={`mt-2 text-[11px] leading-4 ${index === 0 ? 'text-orange-100' : 'text-slate-400'}`}>{uiText(detail)}</p>
       </section>)}</div>
+      <TakeawayAcceptanceQueue enabled={config.takeawayQrEnabled} whatsappEnabled={Boolean(config.takeawayWhatsAppNumber)} onChange={floorProps.refreshPayments} />
       <TableFloorPlan {...floorProps} compact defaultView="cards" selectedTableId={selectedId} onSelectTable={(id) => {
         setSelectedId(id)
         setSelectedOrderId(null)
