@@ -3,6 +3,7 @@ import OrderSettlementSummary from '../../components/customer/OrderSettlementSum
 import CustomerOrderTotals from '../../components/customer/CustomerOrderTotals'
 import OptionSummary from '../../components/common/OptionSummary'
 import useCustomerLanguage from '../../hooks/useCustomerLanguage'
+import WaitingGameLink from '../../components/customer/WaitingGameLink'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import Button from '../../components/common/Button'
@@ -14,7 +15,8 @@ import useLatestOrder from '../../hooks/useLatestOrder'
 import { formatCurrency } from '../../utils/currency'
 import { customerOrderLabel as getOrderNumber } from '../../utils/customerOrder'
 import useShopSettings from '../../hooks/useShopSettings'
-import WaitingGameLink from '../../components/customer/WaitingGameLink'
+import { formatPickupTime } from '../../utils/pickupTime'
+import { takeawayWhatsAppLink } from '../../utils/takeawayWhatsApp'
 
 const statuses = [{ key: 'received', title: 'Received', icon: '✓' }, { key: 'preparing', title: 'Preparing', icon: '⌁' }, { key: 'ready', title: 'Ready', icon: '★' }, { key: 'served', title: 'Served', icon: '✓' }]
 
@@ -34,7 +36,7 @@ function getPreparationEstimate(status, order, t) {
 }
 
 function Tracking() {
-  const { t, statusLabel, formatDate } = useCustomerLanguage()
+  const { t, statusLabel, formatDate, locale, language } = useCustomerLanguage()
   const { config, error: settingsError, isLoading: settingsLoading } = useShopSettings()
   const { order, orders, isLoading, error } = useLatestOrder()
   const [selectedOrderId, setSelectedOrderId] = useState(null)
@@ -65,22 +67,35 @@ function Tracking() {
   const isAwaitingPayment = currentStatus === 'served' && !isPaid
   const isCompleted = currentStatus === 'served' && isPaid
   const isReady = currentStatus === 'ready'
+  const awaitingAcceptance = Boolean(order.pickupCode && order.awaitingTakeawayAcceptance)
+  const pickupTime = order.pickupCode && ['received', 'preparing'].includes(currentStatus) ? formatPickupTime(order.pickupEstimatedAt, locale) : ''
+  const whatsapp = isTakeAway && !settingsLoading && !settingsError && ['received', 'preparing'].includes(currentStatus)
+    ? takeawayWhatsAppLink(config.takeawayWhatsAppNumber, order.pickupCode, language) : ''
   const olderOrders = orders.slice(1)
   const preparationEstimate = getPreparationEstimate(currentStatus, order, t)
   if (isTakeAway && currentStatus === 'ready') preparationEstimate.time = 'Ready for collection'
 
   const paidAmount = Number(order.paidAmount ?? (isPaid ? order.grandTotal : 0))
   const paymentLabel = isPaid ? 'Paid' : paidAmount > 0 ? 'Partially paid' : 'Unpaid'
-  const title = isCompleted ? t('Payment Completed') : isAwaitingPayment ? t('Awaiting Payment') : currentStatus === 'received' ? t('Order received') : t('Order {{status}}', { status: isTakeAway ? t(displayStatuses[statusIndex].title) : statusLabel(statuses[statusIndex].key) })
+  const title = awaitingAcceptance ? t('Awaiting shop confirmation') : isCompleted ? t('Payment Completed') : isAwaitingPayment ? t('Awaiting Payment') : currentStatus === 'received' ? t(pickupTime ? 'Order accepted' : 'Order received') : t('Order {{status}}', { status: isTakeAway ? t(displayStatuses[statusIndex].title) : statusLabel(statuses[statusIndex].key) })
 
   return <div className="customer-tracking-page mx-auto max-w-2xl space-y-5">
-    <WaitingGameLink enabled={!settingsLoading && !settingsError && config.miniGameEnabled === true} orders={[order]} />
+    <WaitingGameLink enabled={!awaitingAcceptance && !settingsLoading && !settingsError && config.miniGameEnabled === true} orders={[order]} />
     <section className="rounded-2xl border border-slate-200/70 bg-white p-5 text-center sm:p-6">
-      <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-2xl font-bold text-orange-600">{isCompleted || currentStatus === 'received' ? '✓' : isReady ? '✓' : '◷'}</span>
-      <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">{title}</h1>
+      <span aria-hidden="true" className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-orange-50 text-2xl font-bold text-orange-600">{!awaitingAcceptance && (isCompleted || currentStatus === 'received' || isReady) ? '✓' : '◷'}</span>
+      <div aria-live="polite">
+        <h1 className="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">{title}</h1>
+        {awaitingAcceptance && <p className="mt-2 text-sm text-slate-600">{t('We received your order. Check this page for confirmation before coming to collect it.')}</p>}
+        {pickupTime && <p className="mt-2 text-lg font-bold text-orange-800">{t('Estimated pickup: {{time}}', { time: pickupTime })}</p>}
+        {pickupTime && <p className="mt-1 text-xs text-slate-500">{t('The pickup time is an estimate. Check this page for updates.')}</p>}
+      </div>
       {order.pickupCode && <div className="mt-5 rounded-2xl bg-orange-50 p-4"><p className="text-xs font-bold text-orange-700">{t('Your pickup number')}</p><p className="mt-2 text-5xl font-extrabold tracking-wide text-orange-800">{order.pickupCode}</p><p className="mt-2 text-sm font-semibold">{order.pickupReference}</p><p className="mt-2 text-xs text-slate-500">{t('Show this pickup number at the counter.')}</p></div>}
+      {whatsapp && <div className="mt-4 space-y-1.5">
+        <a href={whatsapp} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-4 text-sm font-bold text-white hover:bg-emerald-800">{t('Send pickup number on WhatsApp')}</a>
+        <p className="text-xs text-slate-500">{t('Tap Send in WhatsApp so the shop can reply with your pickup time.')}</p>
+      </div>}
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2"><OrderTypeBadge orderType={order.orderType} /><span className={`rounded-lg px-3 py-1 text-xs font-bold ${isPaid ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-900'}`}>{t(paymentLabel)}</span></div>
-      {!isPaid && <p className="mt-3 text-xs font-medium leading-5 text-slate-500">{t('Please pay at the counter.')}</p>}
+      {!isPaid && !awaitingAcceptance && <p className="mt-3 text-xs font-medium leading-5 text-slate-500">{t('Please pay at the counter.')}</p>}
     </section>
 
     <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white">
@@ -93,12 +108,12 @@ function Tracking() {
       </dl>
     </section>
 
-    <section aria-label={t('Order progress')} className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-bold text-slate-900">{t(isReady ? 'Your order is ready' : 'Order progress')}</h2>{isReady && (isMixed || isTakeAway) && <p className="mt-1 text-xs leading-5 text-slate-500">{t(isMixed ? 'Dine-in items will be served at your table. Collect take-away items at the counter.' : 'Please collect your take-away order from the counter.')}</p>}</div><span className="shrink-0 rounded-lg bg-orange-50 px-2 py-1 text-xs font-bold text-orange-800">{t(preparationEstimate.time)}</span></div>
+    {!awaitingAcceptance && <section aria-label={t('Order progress')} className="rounded-2xl border border-slate-200/70 bg-white p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-3"><div className="min-w-0"><h2 className="font-bold text-slate-900">{t(isReady ? 'Your order is ready' : 'Order progress')}</h2>{isReady && (isMixed || isTakeAway) && <p className="mt-1 text-xs leading-5 text-slate-500">{t(isMixed ? 'Dine-in items will be served at your table. Collect take-away items at the counter.' : 'Please collect your take-away order from the counter.')}</p>}</div>{!pickupTime && <span className="shrink-0 rounded-lg bg-orange-50 px-2 py-1 text-xs font-bold text-orange-800">{t(preparationEstimate.time)}</span>}</div>
       <div aria-hidden="true" className="mt-4 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-orange-500 transition-all duration-700" style={{ width: `${progress}%` }} /></div>
       <ol className={`mt-3 grid gap-2 ${displayStatuses.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>{displayStatuses.map((step, index) => <li aria-current={index === statusIndex ? 'step' : undefined} className={`min-w-0 break-words text-center text-[11px] font-semibold leading-5 ${index <= statusIndex ? 'text-orange-700' : 'text-slate-400'}`} key={step.key}><span aria-hidden="true" className="mb-1 block">{index <= statusIndex ? '●' : '○'}</span>{t(step.title)}</li>)}</ol>
-      {['received', 'preparing'].includes(currentStatus) && <p className="mt-3 text-xs leading-5 text-slate-500">{t(preparationEstimate.detail)}</p>}
-    </section>
+      {['received', 'preparing'].includes(currentStatus) && !(pickupTime && currentStatus === 'received') && <p className="mt-3 text-xs leading-5 text-slate-500">{t(preparationEstimate.detail)}</p>}
+    </section>}
 
     <section className="overflow-hidden rounded-2xl border border-slate-200/70 bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5"><h2 className="font-bold text-slate-900">{t('Your items')}</h2><span className="text-xs text-slate-500">{t('{{count}} items', { count: preparationEstimate.totalQuantity })}</span></div>

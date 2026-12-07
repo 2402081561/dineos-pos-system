@@ -1,3 +1,5 @@
+import { awaitingTakeawaySql } from './takeawaySql.js'
+
 // Advisory workload model, not a promise or an automatic status transition.
 // All tables, counter orders, dine-in and take-away share the same capacity.
 export const defaultKitchenConfig = { kitchenCapacity: 3, preparationMinMinutes: 3, preparationMaxMinutes: 4 }
@@ -53,7 +55,7 @@ export async function loadKitchenEstimates(pool, previewQuantity = 1) {
       SELECT orders.id, orders.status, orders.created_at, SUM(order_items.quantity - order_items.fulfilled_quantity)::integer AS quantity
       FROM orders JOIN order_items ON order_items.order_id = orders.id
       JOIN table_sessions ON table_sessions.id = orders.table_session_id
-      WHERE orders.status IN ('received', 'preparing') AND table_sessions.status = 'active'
+      WHERE orders.status IN ('received', 'preparing') AND table_sessions.status = 'active' AND NOT ${awaitingTakeawaySql}
       GROUP BY orders.id, orders.status, orders.created_at HAVING SUM(order_items.quantity - order_items.fulfilled_quantity) > 0
     ) q), '[]'::jsonb) AS queue FROM shop_settings WHERE id = 1`)
   if (!rows[0]) throw new Error('Shop settings unavailable.')

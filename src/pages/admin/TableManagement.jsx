@@ -174,8 +174,12 @@ function TableManagement() {
       <TakeawayQrCard />
       {actionError && <p className="rounded-2xl border border-red-100 bg-red-50 p-4 text-sm font-medium text-red-700">{actionError}</p>}
 
-      <section className="surface-card overflow-hidden">
+      <section aria-labelledby="dine-in-tables-title" className="surface-card overflow-hidden">
         <div className="flex flex-col gap-4 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+          <div className="shrink-0">
+            <h2 id="dine-in-tables-title" className="font-bold text-slate-900">{uiText('Dine-in tables')}</h2>
+            <p className="mt-0.5 text-sm font-medium text-slate-500">{filteredTables.length} {filteredTables.length === 1 ? uiText('table') : uiText('tables')}</p>
+          </div>
           <div className="relative w-full sm:max-w-xs">
             <label className="sr-only" htmlFor="table-search">{uiText("Search table number")}</label>
             <span aria-hidden="true" className="absolute left-3 top-2.5 text-slate-400">⌕</span>
@@ -188,7 +192,6 @@ function TableManagement() {
               value={searchTerm}
             />
           </div>
-          <p className="text-sm font-medium text-slate-500">{filteredTables.length} {filteredTables.length === 1 ? uiText("table") : uiText("tables")}</p>
         </div>
 
         {filteredTables.length === 0 ? (

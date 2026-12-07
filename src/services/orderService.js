@@ -54,10 +54,10 @@ export function getCartValidationIssues(cartItems, menuItems) {
   })
 }
 
-export async function createOrder({ cartItems, session, requestId, settingsRevision, orderType }) {
+export async function createOrder({ cartItems, session, requestId, settingsRevision, orderType, language }) {
   if (!session?.sessionId) throw new Error('Join an active table session before placing an order.')
   const items = (cartItems ?? []).map((item) => ({ menuItemId: item?.menuItemId, quantity: item?.quantity, orderType: item?.orderType ?? 'dine_in', notes: item?.specialInstructions, selections: item?.selections ?? [] }))
-  return placeCustomerOrder(session.sessionId, items, requestId, settingsRevision, orderType)
+  return placeCustomerOrder(session.sessionId, items, requestId, settingsRevision, orderType, ...(session.isTakeawayQr ? [language === 'zh' ? 'zh' : 'en'] : []))
 }
 
 export function subscribeToCustomerOrders(session, onOrdersUpdate, onError) {

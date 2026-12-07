@@ -1,26 +1,59 @@
 import { createHash } from 'node:crypto'
 import { PosValidationError } from './posRules.js'
 import { loadStoreSettings } from './shopSettings.js'
+import { awaitingTakeawaySql, takeawayApprovalRequiredSql } from './takeawaySql.js'
 
-export const pickupFieldsSql = `to_jsonb(orders)->>'pickup_code' AS "pickupCode",to_jsonb(orders)->>'pickup_reference' AS "pickupReference"`
+export { awaitingTakeawaySql } from './takeawaySql.js'
+export const pickupFieldsSql = `to_jsonb(orders)->>'pickup_code' AS "pickupCode",to_jsonb(orders)->>'pickup_reference' AS "pickupReference", ${awaitingTakeawaySql} AS "awaitingTakeawayAcceptance", (to_jsonb(orders)->>'pickup_estimated_at')::timestamptz AS "pickupEstimatedAt", to_jsonb(orders)->>'takeaway_message_language' AS "takeawayMessageLanguage"`
 export function pickupReference(value) {
   if (typeof value !== 'string' || !value.trim() || value.trim().length>40 || Array.from(value).some(char=>{const code=char.codePointAt(0);return code<32 || code>=127&&code<=159})) throw new PosValidationError('Enter a name, phone suffix or car plate (1–40 characters).')
   return value.trim()
 }
 export async function takeawayQrReady(pool) {
-  return Boolean((await pool.query("SELECT to_regclass('public.takeaway_pickup_sequences') AS ready")).rows[0]?.ready)
+  return Boolean((await pool.query(`SELECT to_regclass('public.takeaway_pickup_sequences') IS NOT NULL AND EXISTS (
+    SELECT 1 FROM pg_attribute WHERE attrelid = 'public.orders'::regclass AND attname = 'takeaway_message_language' AND NOT attisdropped
+  ) AS ready`)).rows[0]?.ready)
 }
-export async function addPickupIdentity(client, orderId, reference) {
+export async function addPickupIdentity(client, orderId, reference, language) {
   reference = pickupReference(reference)
+  const takeawayMessageLanguage = language === 'zh' ? 'zh' : 'en'
   const { rows: [row] } = await client.query(`INSERT INTO takeaway_pickup_sequences(business_date,last_number)
     SELECT (created_at AT TIME ZONE 'Asia/Kuching')::date,1 FROM orders WHERE id=$1
     ON CONFLICT(business_date) DO UPDATE SET last_number=takeaway_pickup_sequences.last_number+1 RETURNING business_date,last_number`, [orderId])
   const code = 'T' + String(row.last_number).padStart(3,'0')
-  await client.query('UPDATE orders SET pickup_code=$1,pickup_reference=$2,pickup_day=$3 WHERE id=$4', [code, reference, row.business_date, orderId])
-  return { pickupCode: code, pickupReference: reference }
+  await client.query('UPDATE orders SET pickup_code=$1,pickup_reference=$2,pickup_day=$3,takeaway_message_language=$5,takeaway_approval_required=true WHERE id=$4', [code, reference, row.business_date, orderId, takeawayMessageLanguage])
+  return { pickupCode: code, pickupReference: reference, awaitingTakeawayAcceptance: true, takeawayMessageLanguage }
 }
 
-export function registerTakeawayQrRoutes(app, { pool }) {
+export function registerTakeawayQrRoutes(app, { pool, requireAuthenticatedUser, requireRole }) {
+  const cashier = requireRole('admin', 'cashier')
+  app.get('/api/v1/cashier/takeaway-acceptance', requireAuthenticatedUser, cashier, async (_request, response, next) => {
+    try {
+      const { rows } = await pool.query(`SELECT orders.id, orders.version, ${pickupFieldsSql}, orders.grand_total AS "grandTotal",
+        COALESCE(jsonb_agg(jsonb_build_object('id', order_items.id, 'name', order_items.item_name, 'quantity', order_items.quantity,
+          'notes', order_items.notes, 'optionSnapshot', order_items.option_snapshot) ORDER BY order_items.id) FILTER (WHERE order_items.id IS NOT NULL), '[]') AS items
+        FROM orders JOIN table_sessions ON table_sessions.id = orders.table_session_id LEFT JOIN order_items ON order_items.order_id = orders.id
+        WHERE ${takeawayApprovalRequiredSql} AND orders.status IN ('received', 'preparing') AND table_sessions.status = 'active'
+        GROUP BY orders.id ORDER BY ${awaitingTakeawaySql} DESC, orders.created_at ASC`)
+      response.set('Cache-Control', 'no-store').json({ orders: rows })
+    } catch (error) { next(error) }
+  })
+
+  app.patch('/api/v1/cashier/takeaway-acceptance/:orderId', requireAuthenticatedUser, cashier, async (request, response, next) => {
+    const { minutes, expectedVersion } = request.body ?? {}
+    const { orderId } = request.params
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(orderId) || !Number.isInteger(expectedVersion) || expectedVersion < 0 || expectedVersion > 2147483647) return response.status(400).json({ error: 'Reload the order before changing its pickup time.' })
+    if (!Number.isInteger(minutes) || minutes < 5 || minutes > 240) return response.status(400).json({ error: 'Enter 5 to 240 minutes for pickup.' })
+    try {
+      const { rows: [order] } = await pool.query(`UPDATE orders SET pickup_estimated_at = now() + make_interval(mins => $2::int), version = orders.version + 1, updated_at = now()
+        FROM table_sessions WHERE orders.table_session_id = table_sessions.id AND table_sessions.status = 'active'
+          AND orders.id = $1 AND orders.version = $3 AND orders.takeaway_approval_required AND orders.status IN ('received', 'preparing')
+        RETURNING orders.id, orders.version, ${pickupFieldsSql}`, [orderId, minutes, expectedVersion])
+      if (!order) return response.status(409).json({ error: 'This order changed. Check the current pickup time and try again.' })
+      return response.json({ order })
+    } catch (error) { next(error) }
+  })
+
   app.get('/api/v1/public/takeaway/config', async (_request, response) => {
     const ready = await takeawayQrReady(pool)
     const settings = await loadStoreSettings(pool)

@@ -24,7 +24,7 @@ import { cartItemFingerprint } from '../../utils/cartItemEdit'
 import { customerOrderFingerprint, sameCustomerVisit } from '../../utils/customerVisitStorage'
 
 function Cart() {
-  const { t } = useCustomerLanguage()
+  const { t, language } = useCustomerLanguage()
   const { config, settings, isLoading: settingsLoading, error: settingsError } = useShopSettings()
   const { cartItems, isCartLocked, removeWithUndo, undoRemoval, editCartItem, getLastCartError, updateQuantity, clearCart, changeItemOrderType, prepareOrderRequest, getOrderRequest, completeOrderRequest, rejectOrderRequest } = useCart()
   const { session, updateSessionNickname } = useCustomerSession()
@@ -102,9 +102,9 @@ function Cart() {
       setSubmitError('')
       const orderSession = !isCartLocked && customerNickname.trim() && !session.isSharedTable ? await updateSessionNickname(customerNickname) : session
       requestId = prepareOrderRequest(settings.revision)
-      const orderReference = await createOrder({ cartItems, session: orderSession, requestId, settingsRevision: getOrderRequest()?.settingsRevision ?? settings.revision })
+      const orderReference = await createOrder({ cartItems, session: orderSession, requestId, settingsRevision: getOrderRequest()?.settingsRevision ?? settings.revision, language })
       completeOrderRequest(requestId)
-      showToast('Your order has been received.')
+      showToast(orderReference.awaitingTakeawayAcceptance ? 'Order sent. Awaiting shop confirmation.' : 'Your order has been received.')
       navigate('/tracking', { state: { orderId: orderReference.id } })
     } catch (firebaseError) {
       if (requestId && isDefinitiveOrderRejection(firebaseError)) rejectOrderRequest(requestId)

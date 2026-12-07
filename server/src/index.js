@@ -1,8 +1,9 @@
 import 'dotenv/config'
 import { createRuntimeDiagnostics, registerLivenessRoute } from './runtimeDiagnostics.js'
-import { registerTakeawayQrRoutes, pickupFieldsSql, pickupReference, addPickupIdentity } from './takeawayQr.js'
+import { registerTakeawayQrRoutes, pickupFieldsSql, pickupReference, addPickupIdentity, awaitingTakeawaySql, takeawayQrReady } from './takeawayQr.js'
 import { orderPushConfig, registerOrderPushRoutes, createOrderPushWorker } from './orderPush.js'
 import { createTelegramOrderNotice } from './telegramOrderNotice.js'
+import { emptyPaymentBreakdown, newPaymentMethods, paymentReportKey } from './paymentMethods.js'
 import { identifierInput, registerOrderIdentifierRoutes } from './orderIdentifiers.js'
 import { registerTableVisitMoveRoutes } from './tableVisitMoves.js'
 import { registerWalkInAssignmentRoutes } from './walkInAssignments.js'
@@ -14,6 +15,7 @@ import { readCashierSnapshot } from './cashierSnapshotReads.js'
 import { prepareNewTableVisit } from './newTableVisit.js'
 import { paymentPlan, selectPaymentOrders } from './paymentSelection.js'
 import { registerHandoffRoutes } from './handoffs.js'
+import { tryAutoClearPaidVisit } from './autoClearTable.js'
 import cors from 'cors'
 import express from 'express'
 import pg from 'pg'
@@ -90,7 +92,7 @@ registerRefundRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 registerOrderIdentifierRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 registerTableVisitMoveRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 registerWalkInAssignmentRoutes(app, { pool, requireAuthenticatedUser, requireRole })
-registerTakeawayQrRoutes(app, { pool })
+registerTakeawayQrRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 app.get('/api/v1/public/member-auth-config', async (_request, response, next) => {
   try {
     const settings = await loadStoreSettings(pool)
@@ -203,7 +205,7 @@ function orderCartItems(input) {
 
 function roundMoney(value) { return Math.round((value + Number.EPSILON) * 100) / 100 }
 
-const paymentMethods = new Set(['Cash', 'Credit/Debit Card', "Touch 'n Go", 'GrabPay', 'FPX', 'Other'])
+const paymentMethods = new Set(newPaymentMethods)
 function discountInput(input, subtotal) {
   const type = String(input?.type ?? 'percentage').toLowerCase()
   const value = Number(input?.value ?? 0)
@@ -283,14 +285,14 @@ registerOrderChangeRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 registerOrderDetailsRoute(app, { pool, requireAuthenticatedUser, requireRole })
 registerHandoffRoutes(app, { pool, requireAuthenticatedUser, requireRole })
 
-async function insertPreparedOrder(client, { tableSessionId, customerSessionId, memberId = null, cartItems, requestId, publicOrder = false, settingsRevision, orderType, takeawayReference }) {
+async function insertPreparedOrder(client, { tableSessionId, customerSessionId, memberId = null, cartItems, requestId, publicOrder = false, settingsRevision, orderType, takeawayReference, takeawayMessageLanguage }) {
   cartItems = resolveItemOrderTypes(cartItems, orderType)
   orderType = summarizeOrderType(cartItems)
   const settings = await loadStoreSettings(client)
   if (settingsRevision !== undefined && settingsRevision !== settings.revision) throw new PosValidationError('Shop settings changed. Refresh the page and review the order total.', 409)
   if (publicOrder && !settings.isAcceptingOrders) throw new PosValidationError(settings.orderingMessage, 409)
   if (takeawayReference !== undefined) {
-    if (!settings.config.takeawayQrEnabled) throw new PosValidationError('Take-away QR ordering is not enabled yet.',409)
+    if (!settings.config.takeawayQrEnabled || !await takeawayQrReady(client)) throw new PosValidationError('Take-away QR ordering is not enabled yet.',409)
     if (orderType !== 'take_away') throw new PosValidationError('This QR code accepts take-away items only.')
     pickupReference(takeawayReference)
     const count=await client.query("SELECT count(*)::int AS n FROM orders WHERE customer_session_id=$1 AND created_at>now()-interval '1 minute'",[customerSessionId])
@@ -304,7 +306,7 @@ async function insertPreparedOrder(client, { tableSessionId, customerSessionId, 
     RETURNING id, order_type AS "orderType", table_order_number AS "tableOrderNumber", status, payment_status AS "paymentStatus", grand_total AS "grandTotal", created_at AS "createdAt", is_addition AS "isAddition"`,
   [tableSessionId, customerSessionId, memberId, bill.subtotal, bill.serviceCharge, bill.sst, bill.grandTotal, requestId, bill.serviceChargeRate, bill.sstRate, addition.rows[0].present, orderType])
   for (const item of bill.items) await client.query('INSERT INTO order_items (order_id, menu_item_id, item_name, unit_price, quantity, notes, selections, option_snapshot, order_type) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8::jsonb, $9)', [created.rows[0].id, item.id, item.name, item.unitPrice, item.quantity, item.notes, JSON.stringify(item.selections), JSON.stringify(item.optionSnapshot), item.orderType])
-  if(takeawayReference !== undefined) Object.assign(created.rows[0],await addPickupIdentity(client,created.rows[0].id,takeawayReference))
+  if(takeawayReference !== undefined) Object.assign(created.rows[0],await addPickupIdentity(client,created.rows[0].id,takeawayReference,takeawayMessageLanguage))
   return publicOrder ? { ...created, noticeItems: bill.items.map(({ name, quantity, optionSnapshot, notes }) => ({ name, quantity, optionSnapshot, notes })) } : created
 }
 
@@ -478,7 +480,7 @@ app.post('/api/v1/public/orders', requireCustomerSession, async (request, respon
     const session = await client.query("SELECT customer_sessions.id,customer_sessions.nickname,customer_sessions.table_session_id FROM customer_sessions JOIN table_sessions ON table_sessions.id = customer_sessions.table_session_id WHERE customer_sessions.id = $1 AND customer_sessions.left_at IS NULL AND table_sessions.status = 'active' FOR UPDATE OF customer_sessions, table_sessions", [request.customerSession.id])
     if (!session.rows[0]) throw new Error('Your table session is no longer active.')
     if (session.rows[0].table_session_id && session.rows[0].table_session_id !== request.customerSession.tableSessionId) throw new PosValidationError('Your table visit changed. Refresh before submitting the same order.',409)
-    const created = await insertPreparedOrder(client, { tableSessionId: request.customerSession.tableSessionId, customerSessionId: request.customerSession.id, memberId: request.customerSession.isSharedTable ? null : request.customerSession.memberId, cartItems, requestId, publicOrder: true, settingsRevision: request.body?.settingsRevision, orderType: request.body?.orderType, ...(request.customerSession.isTakeawayQr ? { takeawayReference: session.rows[0].nickname } : {}) })
+    const created = await insertPreparedOrder(client, { tableSessionId: request.customerSession.tableSessionId, customerSessionId: request.customerSession.id, memberId: request.customerSession.isSharedTable ? null : request.customerSession.memberId, cartItems, requestId, publicOrder: true, settingsRevision: request.body?.settingsRevision, orderType: request.body?.orderType, ...(request.customerSession.isTakeawayQr ? { takeawayReference: session.rows[0].nickname, takeawayMessageLanguage: request.body?.takeawayMessageLanguage } : {}) })
     await client.query('COMMIT')
     void notifyTelegramOfOrder(created.rows[0], request.customerSession, created.noticeItems)
     return response.status(201).json({ order: created.rows[0], duplicate: false })
@@ -517,7 +519,7 @@ app.get('/api/v1/public/orders', requireCustomerSession, async (request, respons
       ORDER BY orders.created_at DESC
     `, [request.customerSession.id, request.customerSession.tableSessionId])
     let estimates = null
-    if (rows.some((order) => order.status === 'received')) {
+    if (rows.some((order) => order.status === 'received' && !order.awaitingTakeawayAcceptance && !order.pickupEstimatedAt)) {
       try { estimates = await loadKitchenEstimates(pool) }
       catch (error) { console.warn('[API] Kitchen estimate unavailable:', error.message) }
     }
@@ -596,6 +598,7 @@ app.get('/api/v1/kitchen/orders', requireAuthenticatedUser, requireRole('admin',
       LEFT JOIN order_items ON order_items.order_id = orders.id
       LEFT JOIN menu_items ON menu_items.id = order_items.menu_item_id
       WHERE orders.status IN ('received', 'preparing', 'ready') AND table_sessions.status = 'active'
+        AND NOT ${awaitingTakeawaySql}
       GROUP BY orders.id, restaurant_tables.table_number, customer_sessions.nickname
       ORDER BY orders.created_at ASC
     `)
@@ -610,9 +613,15 @@ app.patch('/api/v1/kitchen/orders/:orderId/status', requireAuthenticatedUser, re
   const status = String(request.body?.status ?? '').toLowerCase()
   if (kitchenTransitions[expectedStatus] !== status) return response.status(400).json({ error: 'This order status transition is not valid.' })
   try {
-    const { rows } = await pool.query('UPDATE orders SET status = $1::order_status, version = version + 1, updated_at = now() WHERE id = $2 AND status = $3::order_status AND ($4::int IS NULL OR version = $4) RETURNING id, status, version, updated_at AS "updatedAt"', [status, String(request.params.orderId ?? ''), expectedStatus, request.body?.expectedVersion ?? null])
+    const { rows } = await pool.query(`UPDATE orders SET status = $1::order_status, version = version + 1, updated_at = now() WHERE id = $2 AND status = $3::order_status AND ($4::int IS NULL OR version = $4) AND NOT ${awaitingTakeawaySql} RETURNING id, status, version, updated_at AS "updatedAt", table_session_id AS "visitId", payment_status AS "paymentStatus"`, [status, String(request.params.orderId ?? ''), expectedStatus, request.body?.expectedVersion ?? null])
     if (!rows[0]) return response.status(409).json({ error: 'This order was updated by another user. Refresh and try again.' })
-    return response.status(200).json({ order: rows[0] })
+    const { visitId, paymentStatus, ...order } = rows[0]
+    if (status === 'ready' && paymentStatus === 'paid') {
+      void pool.connect().then(async client => {
+        try { await tryAutoClearPaidVisit(client, visitId) } finally { client.release() }
+      }).catch(() => console.warn('[Tables] Automatic clear did not complete; manual clear remains available.'))
+    }
+    return response.status(200).json({ order })
   } catch (error) { return next(error) }
 })
 
@@ -623,7 +632,6 @@ app.post('/api/v1/cashier/payments', requireAuthenticatedUser, requireRole('admi
   const orderIds = [...new Set(Array.isArray(request.body?.orderIds) ? request.body.orderIds.map((id) => String(id)) : [])]
   const paymentMethod = String(request.body?.paymentMethod ?? '')
   if (!orderIds.length || orderIds.length > 50 || orderIds.some((id) => !uuid.test(id))) return response.status(400).json({ error: 'Choose valid orders to pay.' })
-  if (!paymentMethods.has(paymentMethod)) return response.status(400).json({ error: 'Choose a valid payment method.' })
   const cashReceivedCents = paymentMethod === 'Cash' ? cashTenderInCents(request.body?.cashReceived) : null
   if (paymentMethod === 'Cash' && cashReceivedCents === null) return response.status(400).json({ error: 'Enter a valid cash amount with up to 2 decimal places.' })
   const expectedAmountCents = request.body?.expectedAmount === undefined ? null : cashTenderInCents(request.body.expectedAmount)
@@ -639,9 +647,11 @@ app.post('/api/v1/cashier/payments', requireAuthenticatedUser, requireRole('admi
       await client.query('COMMIT')
       return response.json({ payment: { receiptNumber: saved.receipt_number, paidAt: saved.paid_at, amount: saved.amount, cashReceived: saved.cash_received, changeAmount: saved.change_amount, tableId: saved.tableId, tableNumber: saved.tableNumber, isWalkIn: saved.isWalkIn, tableSessionId: saved.table_session_id } })
     }
+    // A retry of an already committed payment must still work after a method is retired.
+    if (!paymentMethods.has(paymentMethod)) throw new PosValidationError('Choose a valid payment method.', 400)
     const { rows: orders } = await client.query(`
       SELECT orders.id, orders.order_type AS "orderType", orders.table_session_id AS "tableSessionId", orders.customer_session_id AS "sessionId", (SELECT nickname FROM customer_sessions WHERE id = orders.customer_session_id) AS "customerNickname", orders.member_id AS "memberId", restaurant_tables.id AS "tableId", restaurant_tables.table_number AS "tableNumber", restaurant_tables.table_number IS NULL AS "isWalkIn",
-        orders.status, orders.version, orders.paid_amount AS "paidAmount", orders.payment_status AS "paymentStatus", orders.service_charge_rate AS "serviceChargeRate", orders.sst_rate AS "sstRate",
+        orders.status, orders.version, ${awaitingTakeawaySql} AS "awaitingTakeawayAcceptance", orders.paid_amount AS "paidAmount", orders.payment_status AS "paymentStatus", orders.service_charge_rate AS "serviceChargeRate", orders.sst_rate AS "sstRate",
         COALESCE((SELECT sum(order_items.unit_price * order_items.quantity) FROM order_items WHERE order_items.order_id = orders.id), 0) AS subtotal
       FROM orders
       JOIN table_sessions ON table_sessions.id = orders.table_session_id
@@ -651,6 +661,7 @@ app.post('/api/v1/cashier/payments', requireAuthenticatedUser, requireRole('admi
       FOR UPDATE OF orders
     `, [orderIds])
     if (orders.length !== orderIds.length) throw new Error('One or more orders no longer exist.')
+    if (orders.some((order) => order.awaitingTakeawayAcceptance)) throw new PosValidationError('Accept the take-away order before collecting payment.', 409)
     const tableSessionId = orders[0].tableSessionId
     if (orders.some((order) => order.tableSessionId !== tableSessionId || order.status === 'cancelled' || order.paymentStatus === 'paid')) throw new PosValidationError('Only unpaid, non-cancelled orders from one table can be paid together.', 409)
     for (const order of orders) {
@@ -704,7 +715,8 @@ app.post('/api/v1/cashier/payments', requireAuthenticatedUser, requireRole('admi
     }
     await client.query('COMMIT')
     void logAuditEvent({ action: 'COMPLETE_PAYMENT', actorId: request.user.id, targetType: 'receipt', targetId: receiptNumber, details: { tableNumber: orders[0].tableNumber, paymentMethod, amount, ...(paymentMethod === 'Cash' ? { cashReceived, changeAmount } : {}), ...(loyalty ? { pointsEarned: loyalty.points } : {}) } })
-    return response.status(201).json({ payment: { ...payment.rows[0], tableSessionId, tableId: orders[0].tableId, tableNumber: orders[0].tableNumber, isWalkIn: orders[0].isWalkIn, paymentMethod, orderIds: finalOrders.map((order) => order.id), loyalty } })
+    const autoCleared = Boolean(orders[0].tableId && finalOrders.every(order => order.fullyPaid) && await tryAutoClearPaidVisit(client, tableSessionId))
+    return response.status(201).json({ payment: { ...payment.rows[0], autoCleared, tableSessionId, tableId: orders[0].tableId, tableNumber: orders[0].tableNumber, isWalkIn: orders[0].isWalkIn, paymentMethod, orderIds: finalOrders.map((order) => order.id), loyalty } })
   } catch (error) {
     await client.query('ROLLBACK')
     if (error instanceof PosValidationError) return response.status(error.status).json({ error: error.message })
@@ -750,9 +762,8 @@ app.post('/api/v1/cashier/shift-closings', requireAuthenticatedUser, requireRole
   const shiftDate = businessDate()
   try {
     const { rows: payments } = await pool.query("SELECT payment_method AS \"paymentMethod\", amount FROM payments WHERE (paid_at AT TIME ZONE 'Asia/Kuching')::date = $1::date", [shiftDate])
-    const breakdown = { cash: 0, card: 0, touchNGo: 0, grabPay: 0, fpx: 0, other: 0 }
-    const methodKey = { Cash: 'cash', 'Credit/Debit Card': 'card', "Touch 'n Go": 'touchNGo', GrabPay: 'grabPay', FPX: 'fpx', Other: 'other' }
-    for (const payment of payments) breakdown[methodKey[payment.paymentMethod] ?? 'other'] += Number(payment.amount) || 0
+    const breakdown = emptyPaymentBreakdown()
+    for (const payment of payments) breakdown[paymentReportKey(payment.paymentMethod)] += Number(payment.amount) || 0
     Object.keys(breakdown).forEach((key) => { breakdown[key] = roundMoney(breakdown[key]) })
     const grandTotal = roundMoney(Object.values(breakdown).reduce((total, value) => total + value, 0))
     const refundSummary = await loadDailyRefundTotals(pool, shiftDate)
@@ -849,6 +860,7 @@ app.get('/api/v1/cashier/pending-orders', requireAuthenticatedUser, requireRole(
       JOIN customer_sessions ON customer_sessions.id = orders.customer_session_id
       LEFT JOIN order_items ON order_items.order_id = orders.id
       WHERE orders.status <> 'cancelled' AND orders.payment_status = 'pending'
+        AND NOT ${awaitingTakeawaySql}
       GROUP BY orders.id, restaurant_tables.id, restaurant_tables.table_number, customer_sessions.id, customer_sessions.nickname
       ORDER BY orders.updated_at DESC
     `),

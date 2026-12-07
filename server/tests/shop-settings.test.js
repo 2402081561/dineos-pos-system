@@ -43,6 +43,9 @@ function fixture({ name = 'DineOS', failDatabase = false, failAudit = false } = 
         if (!Object.hasOwn(replacement, 'cashierBrowserVoiceEnabled') && Object.hasOwn(storedConfig, 'cashierBrowserVoiceEnabled')) {
           replacement.cashierBrowserVoiceEnabled = storedConfig.cashierBrowserVoiceEnabled
         }
+        if (!Object.hasOwn(replacement, 'takeawayWhatsAppNumber') && Object.hasOwn(storedConfig, 'takeawayWhatsAppNumber')) {
+          replacement.takeawayWhatsAppNumber = storedConfig.takeawayWhatsAppNumber
+        }
         storedConfig = replacement
         storedName = values[0]
         revision++
@@ -70,6 +73,19 @@ function fixture({ name = 'DineOS', failDatabase = false, failAudit = false } = 
     },
   }
 }
+
+test('only admins can set or clear the public take-away WhatsApp contact', async () => {
+  const app = fixture()
+  const path = '/api/v1/admin/shop-settings'
+  const payload = { name: 'DineOS', config: { takeawayWhatsAppNumber: '012-345 6789' }, expectedRevision: 0 }
+  const write = (role, body) => app.request('PATCH', path, { role, body })
+  assert.equal((await write('cashier', payload)).code, 403)
+  assert.equal((await write('admin', { ...payload, config: { takeawayWhatsAppNumber: 'https://example.test' } })).code, 400)
+  assert.equal((await write('admin', payload)).data.settings.config.takeawayWhatsAppNumber, '60123456789')
+  assert.equal((await app.request('GET', '/api/v1/public/shop-settings')).data.settings.config.takeawayWhatsAppNumber, '60123456789')
+  assert.equal((await write('admin', { ...payload, expectedRevision: 1, config: {} })).data.settings.config.takeawayWhatsAppNumber, '60123456789')
+  assert.equal((await write('admin', { ...payload, expectedRevision: 2, config: { takeawayWhatsAppNumber: '' } })).data.settings.config.takeawayWhatsAppNumber, '')
+})
 
 test('public reads expose shop display/configuration fields and disable caching', async () => {
   const result = await fixture().request('GET', '/api/v1/public/shop-settings')

@@ -1,14 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { subscribeToSupabaseSettlement } from '../services/adminApiService'
-
-const methodKeys = {
-  Cash: 'cash',
-  'Credit/Debit Card': 'card',
-  "Touch 'n Go": 'touchNGo',
-  GrabPay: 'grabPay',
-  FPX: 'fpx',
-  Other: 'other',
-}
+import { emptyPaymentBreakdown, paymentReportKey } from '../../server/src/paymentMethods'
 
 function useShiftClosing() {
   const [orders, setOrders] = useState([])
@@ -35,10 +27,10 @@ function useShiftClosing() {
   }, [])
 
   const summary = useMemo(() => {
-    const breakdown = { cash: 0, card: 0, touchNGo: 0, grabPay: 0, fpx: 0, other: 0 }
-    const counts = { cash: 0, card: 0, touchNGo: 0, grabPay: 0, fpx: 0, other: 0 }
+    const breakdown = emptyPaymentBreakdown()
+    const counts = emptyPaymentBreakdown()
     orders.forEach((order) => {
-      const key = methodKeys[order.paymentMethod] ?? 'other'
+      const key = paymentReportKey(order.paymentMethod)
       breakdown[key] += Number(order.grandTotal) || 0
       counts[key] += 1
     })

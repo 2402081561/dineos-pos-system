@@ -44,6 +44,7 @@ export function registerShopSettingsRoutes(app, { pool, requireAuthenticatedUser
         if (Object.keys(request.body).some((key) => !['name', 'expectedRevision', 'config', 'cashierBrowserVoiceEnabled'].includes(key))) throw new PosValidationError('Invalid shop settings.')
         const { name } = validateShopSettings({ name: request.body.name, expectedName: '' })
         const config = validateStoreConfig(request.body.config)
+        if (!Object.hasOwn(request.body.config, 'takeawayWhatsAppNumber')) delete config.takeawayWhatsAppNumber
         if (Object.hasOwn(request.body, 'cashierBrowserVoiceEnabled')) {
           if (typeof request.body.cashierBrowserVoiceEnabled !== 'boolean') throw new PosValidationError('Cashier browser voice testing must be true or false.')
           config.cashierBrowserVoiceEnabled = request.body.cashierBrowserVoiceEnabled
@@ -51,8 +52,9 @@ export function registerShopSettingsRoutes(app, { pool, requireAuthenticatedUser
         if (!Number.isInteger(request.body.expectedRevision) || request.body.expectedRevision < 0) throw new PosValidationError('Reload the shop settings before saving.')
         // Preserve the separate feature setting when an older client saves the shop config.
         const { rows } = await pool.query(`UPDATE shop_settings SET name = $1,
-          config = CASE WHEN $2::jsonb ? 'cashierBrowserVoiceEnabled' OR NOT (config ? 'cashierBrowserVoiceEnabled')
-            THEN $2::jsonb ELSE $2::jsonb || jsonb_build_object('cashierBrowserVoiceEnabled', config->'cashierBrowserVoiceEnabled') END,
+          config = jsonb_strip_nulls(jsonb_build_object('takeawayWhatsAppNumber', config->'takeawayWhatsAppNumber')) ||
+            CASE WHEN $2::jsonb ? 'cashierBrowserVoiceEnabled' OR NOT (config ? 'cashierBrowserVoiceEnabled')
+              THEN $2::jsonb ELSE $2::jsonb || jsonb_build_object('cashierBrowserVoiceEnabled', config->'cashierBrowserVoiceEnabled') END,
           revision = revision + 1, updated_at = now() WHERE id = 1 AND revision = $3 RETURNING name, config, revision`, [name, JSON.stringify(config), request.body.expectedRevision])
         if (!rows[0]) return response.status(409).json({ error: 'Settings changed in another window. Reload before saving.' })
         void Promise.resolve().then(() => logAuditEvent({ action: 'UPDATE_SHOP_SETTINGS', actorId: request.user.id, targetType: 'shop_settings', targetId: '1', details: { name, config, previousRevision: request.body.expectedRevision } })).catch((error) => console.error('[Shop settings] Audit failed:', error.message))

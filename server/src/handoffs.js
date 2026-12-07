@@ -1,5 +1,6 @@
 import { PosValidationError } from './posRules.js'
 import { pickupFieldsSql } from './takeawayQr.js'
+import { tryAutoClearPaidVisit } from './autoClearTable.js'
 
 export function validateHandoff(order, item, quantity, version) {
   if (!order || order.status !== 'ready') throw new PosValidationError('The kitchen has not marked this order ready.', 409)
@@ -26,9 +27,10 @@ export function registerHandoffRoutes(app, { pool, requireAuthenticatedUser, req
       const { rows: [item] } = await client.query('SELECT id, quantity, fulfilled_quantity AS "fulfilledQuantity", order_type AS "orderType" FROM order_items WHERE id = $1 AND order_id = $2', [request.body.itemId, request.params.orderId])
       validateHandoff(order, item, request.body.quantity, request.body.expectedVersion)
       await client.query('UPDATE order_items SET fulfilled_quantity = fulfilled_quantity + $1 WHERE id = $2', [request.body.quantity, item.id])
-      await client.query(`UPDATE orders SET status = CASE WHEN EXISTS (SELECT 1 FROM order_items WHERE order_id = $1 AND fulfilled_quantity < quantity) THEN 'ready'::order_status ELSE 'served'::order_status END, version = version + 1, updated_at = now() WHERE id = $1`, [order.id])
+      const { rows: [updated] } = await client.query(`UPDATE orders SET status = CASE WHEN EXISTS (SELECT 1 FROM order_items WHERE order_id = $1 AND fulfilled_quantity < quantity) THEN 'ready'::order_status ELSE 'served'::order_status END, version = version + 1, updated_at = now() WHERE id = $1 RETURNING status, table_session_id AS "visitId", payment_status AS "paymentStatus"`, [order.id])
       await client.query("INSERT INTO audit_logs (actor_id, action, target_type, target_id, details) VALUES ($1, 'HANDOFF_ITEMS', 'order', $2, $3::jsonb)", [request.user.id, order.id, JSON.stringify({ itemId: item.id, quantity: request.body.quantity, orderType: item.orderType })])
       await client.query('COMMIT')
+      if (updated?.status === 'served' && updated.paymentStatus === 'paid') await tryAutoClearPaidVisit(client, updated.visitId)
       response.json({ completed: true })
     } catch (error) {
       await client.query('ROLLBACK')

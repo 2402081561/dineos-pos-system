@@ -12,7 +12,7 @@ import { createSupabaseShiftClosing } from '../../services/adminApiService'
 import { formatCurrency } from '../../utils/currency'
 import { downloadCsv } from '../../utils/reporting'
 
-const paymentRows = [['cash', 'Cash'], ['card', 'Card'], ['touchNGo', "Touch 'n Go"], ['grabPay', 'GrabPay'], ['fpx', 'FPX'], ['other', 'Other']]
+const paymentRows = [['cash', 'Cash'], ['spay', 'SPay'], ['touchNGo', 'TNG'], ['card', 'Card'], ['grabPay', 'GrabPay'], ['fpx', 'FPX'], ['other', 'Other']]
 const paymentColors = ['#ea580c', '#f97316', '#fb923c', '#fdba74', '#fed7aa', '#cbd5e1']
 
 

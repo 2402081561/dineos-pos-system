@@ -25,7 +25,7 @@ async function setup() {
   const panel = id => find(node => node.type?.name === 'SettingsPanel' && node.props.id === id)
   const input = (id, predicate) => findElement(panel(id), node => (node.type === 'input' || node.type === 'textarea') && predicate(node.props))
   const submit = currentTarget => find(node => node.type === 'form').props.onSubmit({ currentTarget, preventDefault() {} })
-  return { runtime, fixture: h.fixture, button, panel, input, submit }
+  return { runtime, fixture: h.fixture, button, panel, input, submit, find }
 }
 
 test('settings keep one draft across categories; enabling browser voice takes an explicit save', async () => {
@@ -64,6 +64,25 @@ test('saving reveals an invalid setting even when a different category is open',
     }
     await h.submit({ querySelector: () => invalid })
     assert.equal(reported, true)
+    assert.equal(h.fixture.writes.length, 0)
+  } finally { h.runtime.cleanup() }
+})
+
+test('settings search opens the matching category while preserving the draft', async () => {
+  const h = await setup()
+  try {
+    h.input('shop', props => props.maxLength === 80).props.onChange({ target: { value: 'Unsaved name' } })
+    const search = value => h.find(node => node.type === 'input' && node.props.type === 'search').props.onChange({ target: { value } })
+    const results = () => h.find(node => node.props?.['aria-label'] === 'Settings search results')
+    search('ＳＳＴ')
+    assert.equal(h.panel('shop').props.active, false)
+    findElement(results(), node => node.type === 'button').props.onClick()
+    assert.equal(h.panel('billing').props.active, true)
+    assert.equal(results(), null)
+    search('nonexistent printer setup')
+    assert.ok(findElement(results(), node => node.props?.children === 'No matching settings.'))
+    h.button('shop').props.onClick()
+    assert.equal(h.input('shop', props => props.maxLength === 80).props.value, 'Unsaved name')
     assert.equal(h.fixture.writes.length, 0)
   } finally { h.runtime.cleanup() }
 })

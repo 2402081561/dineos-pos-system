@@ -10,7 +10,7 @@ import { formatCurrency } from '../../utils/currency'
 import { downloadCsv } from '../../utils/reporting'
 import { downloadSettlementPdf, settlementLines } from '../../utils/settlement'
 
-const rows = [['cash', 'Cash'], ['card', 'Card'], ['touchNGo', "Touch 'n Go"], ['grabPay', 'GrabPay'], ['fpx', 'FPX'], ['other', 'Other']]
+const rows = [['cash', 'Cash'], ['spay', 'SPay'], ['touchNGo', 'TNG'], ['card', 'Card'], ['grabPay', 'GrabPay'], ['fpx', 'FPX'], ['other', 'Other']]
 
 function ClosingDetails() {
   const { t: uiText, locale } = useCustomerLanguage()

@@ -22,11 +22,12 @@ import { joinCustomerTable } from '../../services/customerApi'
 import { formatCurrency } from '../../utils/currency'
 import { getCashPayment } from '../../utils/cashPayment'
 import { paymentPlan, selectPaymentOrders } from '../../../server/src/paymentSelection'
+import { checkoutPaymentLabel, newPaymentMethods } from '../../../server/src/paymentMethods'
 import OptionSummary from '../../components/common/OptionSummary'
 import { allUnpaidQuantities, billSelections, tableForPayment } from '../../utils/splitBill'
 
-const paymentMethods = ['Cash', 'Credit/Debit Card', "Touch 'n Go", 'GrabPay', 'FPX', 'Other']
 const clearKey = (table) => `${table.tableId}:${table.tableSessionId ?? ''}`
+const paymentIcons = { SPay: '/branding/spay-icon.png', "Touch 'n Go": '/branding/tng-icon.png' }
 
 
 function groupParticipants(orders) {
@@ -190,6 +191,9 @@ function CashierDashboard() {
       // If storage cannot be cleared, keep recovery visible instead of allowing
       // a fresh collection in this tab. Rechecking remains read-only and safe.
       recovery.clear()
+      if (paymentResult.autoCleared === true && paymentResult.tableSessionId) {
+        setClearedTableIds(current => [...new Set([...current, clearKey(paymentResult)])])
+      }
       setSelectedTableNumber(String(paymentResult.tableNumber ?? recovery.pending?.tableNumber ?? selectedTableNumber))
       setPaymentSuccess({
         actorId: user?.id,
@@ -412,10 +416,11 @@ function CashierDashboard() {
             {discountPreview.error && <p role="alert" className="mt-2 text-sm text-red-700">{uiText(discountPreview.error)}</p>}
             <div className="mt-6">
               <p className="text-sm font-bold text-slate-800">{uiText("Payment method")}</p>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {paymentMethods.map((method) => (
-                  <button aria-pressed={paymentMethod === method} className={`rounded-lg border px-3 py-3 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-orange-300 ${paymentMethod === method ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} disabled={paymentLocked} key={method} onClick={() => { setPaymentMethod(method); setCashReceived(''); setPaymentError('') }} type="button">
-                    {uiText(method)}
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {newPaymentMethods.map((method) => (
+                  <button aria-pressed={paymentMethod === method} className={`flex min-h-11 items-center justify-between gap-1 rounded-lg border px-2 py-3 text-left text-sm font-bold transition focus:outline-none focus:ring-2 focus:ring-orange-300 sm:px-3 ${paymentMethod === method ? 'border-orange-500 bg-orange-50 text-orange-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} disabled={paymentLocked} key={method} onClick={() => { setPaymentMethod(method); setCashReceived(''); setPaymentError('') }} type="button">
+                    <span>{uiText(checkoutPaymentLabel(method))}</span>
+                    {paymentIcons[method] && <img src={paymentIcons[method]} alt="" width="18" height="18" className="h-4 w-4 shrink-0 rounded-sm object-contain sm:h-[18px] sm:w-[18px]" />}
                   </button>
                 ))}
               </div>

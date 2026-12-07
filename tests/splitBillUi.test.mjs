@@ -44,6 +44,26 @@ test('split starts empty; select-all is explicit and never includes newly arrivi
   assert.throws(() => paymentPlan(orders, [{ itemId: riceId, quantity: 4 }]), /already been paid/)
 })
 
+test('cashier checkout offers only Cash, SPay and TNG with small decorative e-wallet icons', async () => {
+  const h = await cashier()
+  try {
+    const method = label => findElement(h.view(), node => node.type === 'button' && node.props['aria-pressed'] !== undefined && findElement(node.props.children, child => child.type === 'span' && child.props.children === label))
+    assert.equal(findElement(method('Cash'), node => node.type === 'img'), null)
+    for (const [label, icon] of [['SPay', 'spay'], ['TNG', 'tng']]) {
+      const image = findElement(method(label), node => node.type === 'img')
+      assert.equal(image.props.src, `/branding/${icon}-icon.png`)
+      assert.equal(image.props.alt, '')
+      assert.equal(image.props.width, '18')
+    }
+    for (const label of ['Credit/Debit Card', 'GrabPay', 'FPX', 'Other']) assert.equal(button(h.view(), label), null)
+    method('SPay').props.onClick()
+    assert.equal(component(h.view(), 'CashReceivedControl'), null)
+    button(h.view(), 'Complete payment').props.onClick()
+    assert.equal(component(h.view(), 'PaymentConfirmationDialog').props.method, 'SPay')
+    assert.equal(h.fixture.posts.length, 0)
+  } finally { h.cleanup() }
+})
+
 test('actual cashier split defaults to zero, blocks empty collection and confirms exact portions without POSTing', async () => {
   const h = await cashier()
   try {

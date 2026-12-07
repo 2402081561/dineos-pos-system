@@ -46,8 +46,8 @@ test('tracking keeps received, partial payment, paid-but-uncollected and cancell
   const runtime = hookRuntime()
   const h = await bundleHarness(`export {default as Tracking} from './src/pages/customer/Tracking.jsx';export {fixture} from 'checkout-fixture'`,runtime,{
     'checkout-fixture':`export const fixture={requireHandoff:true,order:{id:'local-order',tableOrderNumber:1,tableNumber:'1',createdAt:'2026-10-31T04:00:00Z',status:'received',paymentStatus:'pending',paidAmount:0,subtotal:18,grandTotal:18,orderType:'mixed',items:[{name:'Rice',quantity:2,price:9,orderType:'take_away'}]}}`,
-    useCustomerLanguage:language,
-    useShopSettings:`import {fixture} from 'checkout-fixture';export default ()=>({config:{requireHandoffConfirmation:fixture.requireHandoff}})`,
+    useCustomerLanguage:`import {fixture} from 'checkout-fixture'; export default () => ({...(${language.replace('export default ', '')})(),language:fixture.language})`,
+    useShopSettings:`import {fixture} from 'checkout-fixture';export default ()=>({config:{requireHandoffConfirmation:fixture.requireHandoff,takeawayWhatsAppNumber:fixture.number}})`,
     useLatestOrder:`import {fixture} from 'checkout-fixture';export default ()=>({order:fixture.order,orders:[fixture.order],isLoading:false,error:''})`,
   })
   try {
@@ -55,6 +55,25 @@ test('tracking keeps received, partial payment, paid-but-uncollected and cancell
     assert.equal(text(findElement(view,node=>node.type==='h1')),'Order received')
     assert.match(text(view),/Please pay at the counter/)
     assert.match(text(view),/Unpaid/)
+    const regularOrder=h.fixture.order
+    h.fixture.number='60123456789'
+    assert.equal(findElement(runtime.render(h.Tracking),node=>node.props?.href?.startsWith?.('https://wa.me/')),null)
+    h.fixture.order={...regularOrder,orderType:'take_away',pickupCode:'T001',awaitingTakeawayAcceptance:true}
+    view=runtime.render(h.Tracking)
+    assert.equal(text(findElement(view,node=>node.type==='h1')),'Awaiting shop confirmation')
+    assert.match(text(view),/T001/)
+    assert.doesNotMatch(text(view),/Please pay at the counter|Estimate unavailable/)
+    const chat = tree => findElement(tree,node=>node.props?.href?.startsWith?.('https://wa.me/'))
+    assert.match(decodeURIComponent(chat(view).props.href),/60123456789\?text=Hi,.*\*T001\*\./)
+    h.fixture.language='zh'
+    assert.match(decodeURIComponent(chat(runtime.render(h.Tracking)).props.href),/你好.*\*T001\*。/)
+    h.fixture.number=''
+    assert.equal(chat(runtime.render(h.Tracking)),null)
+    h.fixture.order={...h.fixture.order,awaitingTakeawayAcceptance:false,pickupEstimatedAt:'2026-12-07T10:45:00+08:00'}
+    view=runtime.render(h.Tracking)
+    assert.equal(text(findElement(view,node=>node.type==='h1')),'Order accepted')
+    assert.match(text(view),/Estimated pickup:.*10:45/)
+    h.fixture.order=regularOrder
     h.fixture.order={...h.fixture.order,paidAmount:9,paymentStatus:'partial'}
     view=runtime.render(h.Tracking);assert.match(text(view),/Partially paid/)
     h.fixture.order={...h.fixture.order,paidAmount:18,paymentStatus:'paid',status:'ready',orderType:'take_away'}

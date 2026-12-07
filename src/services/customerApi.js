@@ -31,8 +31,8 @@ export async function leaveCustomerSession(sessionId) { await request('/api/v1/p
 export async function getPublicMenu() { return (await request('/api/v1/public/menu')).items }
 export async function getMemberEmailAuthConfig() { return request('/api/v1/public/member-auth-config', { signal: AbortSignal.timeout(10000) }) }
 export async function getPreparationEstimate(quantity, signal) { return (await request(`/api/v1/public/preparation-estimate?quantity=${encodeURIComponent(quantity)}`, { signal })).estimate }
-export async function placeCustomerOrder(sessionId, items, requestId = crypto.randomUUID(), settingsRevision, orderType) {
-  const { order } = await request('/api/v1/public/orders', { method: 'POST', sessionId, idempotencyKey: requestId, body: { items, settingsRevision, orderType } })
+export async function placeCustomerOrder(sessionId, items, requestId = crypto.randomUUID(), settingsRevision, orderType, takeawayMessageLanguage) {
+  const { order } = await request('/api/v1/public/orders', { method: 'POST', sessionId, idempotencyKey: requestId, body: { items, settingsRevision, orderType, takeawayMessageLanguage } })
   if (!order || typeof order.id !== 'string' || !order.id) throw new Error('We could not confirm your last submission. Retry this same order before making changes.')
   return order
 }

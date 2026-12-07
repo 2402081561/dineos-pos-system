@@ -31,6 +31,8 @@ migrations.push('035_walk_in_table_assignment.sql')
 migrations.push('036_order_push.sql')
 migrations.push('037_takeaway_qr.sql')
 migrations.push('038_menu_voice_aliases.sql')
+migrations.push('039_takeaway_acceptance.sql')
+migrations.push('040_takeaway_message_language.sql')
 const { Pool } = pg
 const pool = new Pool({ connectionString: process.env.DATABASE_URL })
 

@@ -60,12 +60,16 @@ test('local public takeaway: shared QR/private visits, retries, pickup identity,
     const orderKey=randomUUID()
     const [one,two]=await Promise.all([
       api('/public/orders',{session:a,key:orderKey,body,status:201}),
-      api('/public/orders',{session:b,key:randomUUID(),body,status:201}),
+      api('/public/orders',{session:b,key:randomUUID(),body:{...body,takeawayMessageLanguage:'zh'},status:201}),
     ])
     assert.match(one.order.pickupCode,/^T\d{3,}$/);assert.notEqual(one.order.pickupCode,two.order.pickupCode)
     assert.equal(one.order.pickupReference,'8821')
-    const retry=await api('/public/orders',{session:a,key:orderKey,body})
+    assert.equal(one.order.awaitingTakeawayAcceptance, true)
+    assert.equal(one.order.takeawayMessageLanguage, 'en')
+    assert.equal(two.order.takeawayMessageLanguage, 'zh')
+    const retry=await api('/public/orders',{session:a,key:orderKey,body:{...body,takeawayMessageLanguage:'zh'}})
     assert.equal(retry.order.id,one.order.id);assert.equal(retry.order.pickupCode,one.order.pickupCode)
+    assert.equal(retry.order.takeawayMessageLanguage, 'en')
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM order_push_deliveries')).rows[0].n,2)
     const own=(await api('/public/orders',{session:a})).orders,others=(await api('/public/orders',{session:b})).orders
     assert.deepEqual(own.map(o=>o.id),[one.order.id]);assert.deepEqual(others.map(o=>o.id),[two.order.id])
@@ -74,6 +78,27 @@ test('local public takeaway: shared QR/private visits, retries, pickup identity,
     await api('/public/customer-session',{session:a})
     await api('/public/customer-session',{session:a,body:{customerNickname:'JJS1234'},method:'PATCH'})
     assert.equal((await api('/public/orders',{session:a})).orders[0].pickupReference,'8821','Order reference is an immutable snapshot')
+    const acceptance = '/cashier/takeaway-acceptance'
+    const orderPath = `${acceptance}/${one.order.id}`
+    const waiting = (await api(acceptance)).orders.find(order => order.id === one.order.id)
+    assert.equal(waiting.awaitingTakeawayAcceptance, true)
+    assert.equal(waiting.pickupEstimatedAt, null)
+    assert.equal(own[0].awaitingTakeawayAcceptance, true)
+    for (const path of ['/cashier/pending-orders', '/kitchen/orders', '/staff/take-away-orders']) {
+      assert.ok(!(await api(path)).orders.some(order => order.id === one.order.id), path)
+    }
+    await api('/kitchen/orders/'+one.order.id+'/status',{body:{expectedStatus:'received',status:'preparing',expectedVersion:waiting.version},method:'PATCH',status:409})
+    await api('/cashier/payments',{status:409,body:{requestId:randomUUID(),orderIds:[one.order.id],versions:{[one.order.id]:waiting.version},paymentMethod:'Cash',cashReceived:100}})
+    await api(orderPath,{method:'PATCH',status:400,body:{minutes:0,expectedVersion:waiting.version}})
+    const accepted = (await api(orderPath,{method:'PATCH',body:{minutes:20,expectedVersion:waiting.version}})).order
+    assert.equal(accepted.awaitingTakeawayAcceptance, false)
+    assert.ok(Math.abs(Date.parse(accepted.pickupEstimatedAt) - (Date.now() + 20 * 60_000)) < 5000)
+    await api(orderPath,{method:'PATCH',status:409,body:{minutes:30,expectedVersion:waiting.version}})
+    const updated = (await api(orderPath,{method:'PATCH',body:{minutes:45,expectedVersion:accepted.version}})).order
+    assert.ok(Date.parse(updated.pickupEstimatedAt) > Date.parse(accepted.pickupEstimatedAt))
+    const current = (await api('/public/orders',{session:a})).orders[0]
+    assert.equal(current.pickupEstimatedAt, updated.pickupEstimatedAt)
+    assert.equal(current.pickupCode, one.order.pickupCode)
     const pending=await api('/cashier/pending-orders'),kitchen=await api('/kitchen/orders'),adminOrders=await api('/admin/orders')
     for(const list of [pending.orders,kitchen.orders,adminOrders.orders]) assert.equal(list.find(o=>o.id===one.order.id).pickupCode,one.order.pickupCode)
     assert.ok(pending.orders.find(o=>o.id===one.order.id).isWalkIn)
@@ -86,12 +111,39 @@ test('local public takeaway: shared QR/private visits, retries, pickup identity,
       await api('/kitchen/orders/'+one.order.id+'/status',{body:{expectedStatus,status,expectedVersion:fresh.version},method:'PATCH'})
     }
     const handoff=(await api('/staff/handoffs')).orders.find(o=>o.id===one.order.id)
+    await api(orderPath,{method:'PATCH',status:409,body:{minutes:45,expectedVersion:handoff.version}})
     assert.equal(handoff.pickupCode,one.order.pickupCode)
     await api('/staff/orders/'+one.order.id+'/handoff',{method:'PATCH',body:{itemId:detail.items[0].id,quantity:1,expectedVersion:handoff.version}})
     assert.equal((await api('/public/customer-session',{session:a})).session.visitStatus,'completed')
     assert.equal((await api('/public/orders',{session:a})).orders[0].pickupCode,one.order.pickupCode,'Completed visit stays readable')
     assert.equal((await api('/public/orders',{session:a,key:orderKey,body})).order.id,one.order.id,'Lost committed response recovers after completion')
     await api('/public/orders',{session:a,key:randomUUID(),body,status:409})
+
+    const dine = (await api('/public/tables/1/join', { body:{}, status:201 })).session
+    const dineOrder = (await api('/public/orders', { session:dine, key:randomUUID(), status:201,
+      body:{ ...body, items:[{menuItemId:dish,quantity:2,orderType:'dine_in'}] } })).order
+    const dinePath = '/cashier/orders/'+dineOrder.id
+    const settle = async method => {
+      const current = (await api(dinePath)).order
+      return (await api('/cashier/payments', { status:201, body:{
+        requestId:randomUUID(),orderIds:[current.id],versions:{[current.id]:current.version},
+        paymentMethod:method,selections:[{itemId:current.items[0].id,quantity:1}],
+      } })).payment
+    }
+    assert.equal((await settle('SPay')).autoCleared,false)
+    assert.equal((await api('/public/customer-session',{session:dine})).session.visitStatus,'active')
+    for (const [expectedStatus,status] of [['received','preparing'],['preparing','ready']]) {
+      const fresh = (await api(dinePath)).order
+      await api('/kitchen/orders/'+dineOrder.id+'/status',{body:{expectedStatus,status,expectedVersion:fresh.version},method:'PATCH'})
+    }
+    const dineReady = (await api('/staff/handoffs')).orders.find(order => order.id === dineOrder.id)
+    await api('/staff/orders/'+dineOrder.id+'/handoff',{method:'PATCH',
+      body:{itemId:dineReady.items[0].id,quantity:2,expectedVersion:dineReady.version}})
+    assert.equal((await api('/public/customer-session',{session:dine})).session.visitStatus,'active','Serving does not clear a partly paid table')
+    assert.equal((await settle("Touch 'n Go")).autoCleared,true)
+    assert.equal((await pool.query('SELECT status FROM table_sessions WHERE id=$1',[dine.tableSessionId])).rows[0].status,'completed')
+    await api('/public/customer-session',{session:dine,status:401})
+
     await pool.query("UPDATE shop_settings SET config=jsonb_set(config,'{acceptingOrders}','false'::jsonb)")
     await api('/public/orders',{session:b,key:randomUUID(),body,status:409})
     await api('/public/takeaway/join',{key:randomUUID(),body:{reference:'new'},status:409})

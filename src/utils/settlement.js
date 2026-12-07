@@ -9,6 +9,7 @@ export function settlementLines(closing) {
     `Closed: ${closing.closedAt?.toDate?.().toLocaleString('en-MY') ?? '—'}`,
     '----------------------------------------',
     `Cash: ${formatCurrency(closing.cash)}`,
+    `SPay: ${formatCurrency(closing.spay)}`,
     `Card: ${formatCurrency(closing.card)}`,
     `Touch n Go: ${formatCurrency(closing.touchNGo)}`,
     `GrabPay: ${formatCurrency(closing.grabPay)}`,

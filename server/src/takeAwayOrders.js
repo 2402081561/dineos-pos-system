@@ -1,3 +1,5 @@
+import { pickupFieldsSql, awaitingTakeawaySql } from './takeawayQr.js'
+
 export const takeAwayQueueSql = `
   SELECT orders.id, ${pickupFieldsSql}, orders.order_number AS "orderNumber", orders.order_type AS "orderType",
     orders.status, orders.created_at AS "createdAt", restaurant_tables.table_number AS "tableNumber", restaurant_tables.table_number IS NULL AS "isWalkIn",
@@ -11,7 +13,7 @@ export const takeAwayQueueSql = `
   JOIN customer_sessions ON customer_sessions.id = orders.customer_session_id
   JOIN order_items ON order_items.order_id = orders.id AND order_items.order_type = 'take_away' AND order_items.fulfilled_quantity < order_items.quantity
   WHERE orders.order_type IN ('take_away', 'mixed') AND orders.status IN ('received', 'preparing', 'ready')
-    AND table_sessions.status = 'active'
+    AND table_sessions.status = 'active' AND NOT ${awaitingTakeawaySql}
   GROUP BY orders.id, restaurant_tables.table_number, customer_sessions.nickname
   ORDER BY CASE WHEN orders.status = 'ready' THEN 0 ELSE 1 END, orders.created_at ASC
 `
@@ -24,4 +26,3 @@ export function registerTakeAwayRoutes(app, { pool, requireAuthenticatedUser, re
     } catch (error) { next(error) }
   })
 }
-import { pickupFieldsSql } from './takeawayQr.js'
