@@ -533,14 +533,14 @@ function NewOrder() {
           <p className="sr-only" role="status">{uiText(defaultOrderType === 'take_away' ? 'New dishes will be packed. Existing items stay unchanged.' : 'New dishes are dine-in. Existing items stay unchanged.')}</p>
         </div>
         <div aria-label={uiText("Menu dishes")} className="min-h-0 p-3 sm:p-4 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
-          {menu.length > 0 && <section className="mb-4 space-y-2" aria-label={uiText(draftPanelTitle)}>
-            <button type="button" aria-expanded={voiceOpen} className="min-h-11 rounded-lg border border-orange-200 px-3 text-sm font-bold text-orange-800" onClick={() => {
+          {menu.length > 0 && <section className="mb-4 rounded-2xl border border-slate-200 bg-white" aria-label={uiText(draftPanelTitle)}>
+            <button type="button" aria-expanded={voiceOpen} aria-controls="counter-voice-draft" className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 py-2 text-left text-sm font-bold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 sm:px-4" onClick={() => {
               if (voiceOpen) { cancelVoice(); setVoiceDiagnostic(null) }
               setVoiceOpen(!voiceOpen)
-            }}>{canRecordVoice && '🎙 '}{uiText(draftPanelTitle)}</button>
-            {voiceOpen && <div className="space-y-2 rounded-xl border border-slate-200 p-3 text-sm">
+            }}>{canRecordVoice && <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-orange-50 text-orange-700"><svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-3 0h6"/></svg></span>}{uiText(draftPanelTitle)}<svg aria-hidden="true" className={`ml-auto h-4 w-4 shrink-0 text-slate-500 ${voiceOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m6 9 6 6 6-6"/></svg></button>
+            <div id="counter-voice-draft" hidden={!voiceOpen}>{voiceOpen && <div className="space-y-4 border-t border-slate-100 p-3 text-sm sm:p-4">
               <details className="text-xs text-slate-500"><summary className="cursor-pointer">{uiText(canRecordVoice ? 'Voice ordering example' : 'Order draft example')}</summary><p className="mt-1">{uiText(canRecordVoice ? 'Say the dish as you normally would. Example: 哥罗面两个，一个不要葱。' : 'Type an order. Example: 哥罗面两个，一个不要葱。')}</p></details>
-              {canRecordVoice ? <div className="flex flex-wrap items-center gap-2">
+              {canRecordVoice ? <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3">
                 <select aria-label={uiText('Voice language')} className="min-h-11 rounded-lg border px-2" disabled={listening} onChange={event => { setVoiceLanguage(event.target.value); setVoiceError(''); setVoiceDiagnostic(null) }} value={selectedVoiceLanguage}>
                   {localVoiceReady && <option value={LOCAL_MIXED_LANGUAGE}>{uiText('Mixed speech · on this Mac')}</option>}
                   {browserVoiceAvailable && <>
@@ -575,7 +575,7 @@ function NewOrder() {
                 {voiceStatus && uiText(voiceStatus)}
                 {voicePhase === 'listening' && <span className="tabular-nums" aria-hidden="true">{voiceElapsed}s</span>}
               </div>
-              <textarea aria-label={uiText(draftPanelTitle)} className="w-full rounded-lg border p-2" disabled={listening || isEditingDisabled} maxLength={1500} onChange={event => editVoiceText(event.target.value)} rows={3} value={voiceText} />
+              <textarea aria-label={uiText(draftPanelTitle)} className="block w-full resize-y rounded-xl border border-slate-200 bg-white px-3 py-2.5 focus:border-orange-400 focus:outline-none focus:ring-2 focus:ring-orange-100" disabled={listening || isEditingDisabled} maxLength={1500} onChange={event => editVoiceText(event.target.value)} rows={3} value={voiceText} />
               {import.meta.env.DEV && mixedVoice && <>
                 <label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" checked={voiceDiagnosticEnabled} disabled={listening} onChange={event => { setVoiceDiagnosticEnabled(event.target.checked); setVoiceDiagnostic(null) }} />{uiText('Local recording diagnostics')}</label>
                 {voiceDiagnosticEnabled && voiceDiagnostic?.actorId === actorId && voiceDiagnostic && <LocalVoiceDiagnostics capture={voiceDiagnostic.capture} />}
@@ -593,7 +593,7 @@ function NewOrder() {
               {voiceCorrections.length > 0 && <p className="text-xs font-medium text-slate-600" aria-live="polite">
                 {uiText('Voice corrections: {{v0}}', { v0: voiceCorrections.join(' · ') })}
               </p>}
-              {voiceLines.length > 0 && <ul className="space-y-2" aria-live="polite">{voiceLines.map(line => <li key={line.draftKey} className="space-y-1 rounded-lg border border-slate-200 p-2">
+              {voiceLines.length > 0 && <ul className="space-y-2" aria-live="polite">{voiceLines.map(line => <li key={line.draftKey} className={`space-y-2 rounded-xl border p-3 ${line.error ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white'}`}>
                 {line.error ? <span className="text-red-700">{line.raw && <>{line.raw} — </>}{uiText(line.error)}</span> : <>
                   <p className="font-semibold">{line.item.name} · {formatCurrency(line.item.price)} · {uiText(line.orderType === 'take_away' ? 'Take away' : 'Dine in')}</p>
                   {line.assumedQuantity && <p className="text-xs text-orange-700">{uiText('Quantity assumed: 1. Please check.')}</p>}
@@ -621,7 +621,7 @@ function NewOrder() {
               {voiceCanAdd && <p className="font-bold">{uiText('Draft subtotal')}: {formatCurrency(voiceSubtotal)}</p>}
               {voiceError && <p role="alert" className="text-red-700">{uiText(voiceError)}</p>}
               <Button type="button" disabled={isEditingDisabled || listening || !voiceCanAdd || Boolean(mixedVoice && voiceError)} onClick={addVoiceDraft}>{uiText('Add reviewed draft to cart')}</Button>
-            </div>}
+            </div>}</div>
           </section>}
           {!search.trim() && category === 'All' && menu.length > 0 && <section className="mb-4 space-y-2" aria-label={uiText('Quick picks')}>
             <h3 className="text-sm font-bold">{uiText('Quick picks')}</h3>

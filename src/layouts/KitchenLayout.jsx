@@ -8,7 +8,7 @@ function KitchenLayout() {
   const kitchenNavigation = authUser?.role === 'admin'
     ? [{ label: '← Back to Admin', to: '/admin/dashboard' }, ...navigation]
     : navigation
-  return <PortalLayout area="Kitchen" navigation={kitchenNavigation} />
+  return <PortalLayout area="Kitchen" navigation={kitchenNavigation} collapsibleDesktopSidebar />
 }
 
 export default KitchenLayout
